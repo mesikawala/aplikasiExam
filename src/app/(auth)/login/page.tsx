@@ -1,14 +1,15 @@
-import { Suspense } from "react";
+import type { Metadata } from "next";
 import { LoginForm } from "@/components/auth/login-form";
+import { LoginIllustration } from "@/components/auth/login-illustration";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Masuk Portal",
 };
 
 export default function LoginPage() {
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#123c63] px-4 py-8 sm:px-6">
-      {/* Latar belakang geometris datar khas warna tema biru EduTest (tanpa gradasi) */}
+      {/* Latar belakang geometris EduTest */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[#174a78]"
@@ -23,15 +24,38 @@ export default function LoginPage() {
       />
 
       <main className="relative z-10 flex w-full items-center justify-center">
-        <Suspense
-          fallback={
-            <div className="w-full max-w-[920px] rounded-[28px] border border-[#245e92] bg-[#174a78] p-12 text-center text-sm text-[#d7e5f0]">
-              Memuat formulir login EduTest...
+        <div className="relative w-full max-w-[920px] overflow-hidden rounded-[28px] border border-[#245e92] bg-[#174a78] shadow-2xl">
+          <div className="grid min-h-[540px] lg:grid-cols-12">
+            <div className="relative flex flex-col items-center justify-center bg-white px-7 py-8 sm:px-9 lg:col-span-5 lg:pr-14">
+              <svg
+                viewBox="0 0 120 600"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-px top-0 hidden h-full w-16 lg:block"
+              >
+                <path
+                  d="M120 0H28C8 92 78 190 76 300C74 410 4 505 32 600H120V0Z"
+                  fill="#174a78"
+                />
+              </svg>
+
+              <div className="relative z-10 flex flex-col items-center justify-center">
+                <LoginIllustration />
+              </div>
             </div>
-          }
-        >
-          <LoginForm />
-        </Suspense>
+
+            <div className="relative flex flex-col justify-center bg-[#174a78] px-7 py-8 text-white sm:px-10 lg:col-span-7 lg:py-9">
+              <div className="mx-auto w-full max-w-[330px] py-4">
+                <div className="mb-6">
+                  <h1 className="text-3xl font-semibold tracking-tight text-white">
+                    Login
+                  </h1>
+                </div>
+                <LoginForm />
+              </div>
+            </div>
+          </div>
+        </div>
       </main>
     </div>
   );
