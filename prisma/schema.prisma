@@ -1,0 +1,344 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum SemesterType {
+  ODD
+  EVEN
+}
+
+enum ExamType {
+  DAILY
+  SEMESTER
+}
+
+enum ExamStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  ESSAY
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+}
+
+// ==========================================
+// USER & ROLE PROFILES
+// ==========================================
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String
+  fullName     String
+  role         Role
+  avatarUrl    String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  admin   Admin?
+  teacher Teacher?
+  student Student?
+
+  @@index([role])
+  @@index([email])
+}
+
+model Admin {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  nip       String?  @unique
+  position  String   @default("Administrator Sistem")
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Teacher {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  nip       String   @unique
+  phone     String?
+  bio       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects         TeacherSubject[]
+  homeroomClasses  Class[]          @relation("HomeroomTeacher")
+  examinations     Examination[]
+}
+
+model Student {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  nis       String   @unique
+  nisn      String?  @unique
+  classId   String
+  majorId   String?
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  class        Class         @relation(fields: [classId], references: [id], onDelete: Restrict)
+  major        Major?        @relation(fields: [majorId], references: [id], onDelete: SetNull)
+  examAttempts ExamAttempt[]
+  results      Result[]
+
+  @@index([classId])
+  @@index([majorId])
+}
+
+// ==========================================
+// ACADEMIC STRUCTURE
+// ==========================================
+
+model Major {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  classes  Class[]
+  students Student[]
+}
+
+model AcademicYear {
+  id        String   @id @default(cuid())
+  name      String   @unique // e.g. "2026/2027"
+  startDate DateTime
+  endDate   DateTime
+  isActive  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  semesters    Semester[]
+  classes      Class[]
+  examinations Examination[]
+}
+
+model Semester {
+  id             String       @id @default(cuid())
+  academicYearId String
+  type           SemesterType
+  name           String       // e.g. "Semester Ganjil 2026/2027"
+  isActive       Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  academicYear AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  examinations Examination[]
+
+  @@unique([academicYearId, type])
+}
+
+model Class {
+  id                String   @id @default(cuid())
+  name              String   // e.g. "XII RPL 1"
+  gradeLevel        Int      // e.g. 10, 11, 12
+  majorId           String?
+  academicYearId    String
+  homeroomTeacherId String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  major           Major?        @relation(fields: [majorId], references: [id], onDelete: SetNull)
+  academicYear    AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  homeroomTeacher Teacher?      @relation("HomeroomTeacher", fields: [homeroomTeacherId], references: [id], onDelete: SetNull)
+  students        Student[]
+  examinations    Examination[]
+
+  @@unique([name, academicYearId])
+  @@index([majorId])
+  @@index([academicYearId])
+}
+
+model Subject {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  gradeLevel  Int?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  teachers     TeacherSubject[]
+  examinations Examination[]
+}
+
+model TeacherSubject {
+  id        String   @id @default(cuid())
+  teacherId String
+  subjectId String
+  createdAt DateTime @default(now())
+
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, subjectId])
+}
+
+// ==========================================
+// EXAMINATION & CBT SYSTEM
+// ==========================================
+
+model Examination {
+  id              String     @id @default(cuid())
+  title           String
+  description     String?
+  type            ExamType   @default(DAILY)
+  status          ExamStatus @default(DRAFT)
+  subjectId       String
+  teacherId       String
+  classId         String?
+  academicYearId  String
+  semesterId      String
+  durationMinutes Int        @default(60)
+  passingScore    Float      @default(75)
+  startAt         DateTime
+  endAt           DateTime
+  shuffleQuestions Boolean   @default(false)
+  resultsPublished Boolean   @default(false)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  subject      Subject       @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  teacher      Teacher       @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  class        Class?        @relation(fields: [classId], references: [id], onDelete: SetNull)
+  academicYear AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  semester     Semester      @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  questions    Question[]
+  attempts     ExamAttempt[]
+  results      Result[]
+
+  @@index([subjectId])
+  @@index([teacherId])
+  @@index([classId])
+  @@index([status])
+}
+
+model Question {
+  id            String       @id @default(cuid())
+  examinationId String
+  type          QuestionType @default(MULTIPLE_CHOICE)
+  prompt        String
+  explanation   String?
+  points        Float        @default(1)
+  orderIndex    Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  examination    Examination     @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  options        Option[]
+  studentAnswers StudentAnswer[]
+
+  @@index([examinationId, orderIndex])
+}
+
+model Option {
+  id         String   @id @default(cuid())
+  questionId String
+  label      String   // "A", "B", "C", "D", "E"
+  content    String
+  isCorrect  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  question       Question        @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  studentAnswers StudentAnswer[]
+
+  @@unique([questionId, label])
+}
+
+model ExamAttempt {
+  id            String        @id @default(cuid())
+  examinationId String
+  studentId     String
+  status        AttemptStatus @default(IN_PROGRESS)
+  startedAt     DateTime      @default(now())
+  submittedAt   DateTime?
+  remainingSec  Int?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  examination Examination     @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  student     Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers     StudentAnswer[]
+  result      Result?
+
+  @@unique([examinationId, studentId])
+  @@index([studentId])
+}
+
+model StudentAnswer {
+  id               String   @id @default(cuid())
+  attemptId        String
+  questionId       String
+  selectedOptionId String?
+  essayAnswer      String?
+  isCorrect        Boolean?
+  pointsEarned     Float?
+  gradedByTeacher  Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  attempt        ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOption Option?     @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+
+  @@unique([attemptId, questionId])
+}
+
+model Result {
+  id            String    @id @default(cuid())
+  attemptId     String    @unique
+  examinationId String
+  studentId     String
+  totalScore    Float
+  maxScore      Float
+  percentage    Float
+  isPassed      Boolean   @default(false)
+  isPublished   Boolean   @default(false)
+  remarks       String?
+  gradedAt      DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  attempt     ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  examination Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  student     Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([examinationId, studentId])
+  @@index([studentId])
+}
+

@@ -1,0 +1,62 @@
+import { SignJWT, jwtVerify } from "jose";
+import { cookies } from "next/headers";
+import type { SessionUser } from "@/types/auth";
+
+export const SESSION_COOKIE_NAME = "edutest_session";
+const SESSION_DURATION_SECONDS = 60 * 60 * 8; // 8 jam
+
+function getJwtSecret(): Uint8Array {
+  const secret =
+    process.env.AUTH_SECRET ||
+    "edutest-local-dev-secret-change-in-production-min-32-chars";
+  return new TextEncoder().encode(secret);
+}
+
+/**
+ * Signs an encrypted/verified JWT session token containing the SessionUser payload.
+ */
+export async function signSessionToken(user: SessionUser): Promise<string> {
+  return new SignJWT({ user })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_DURATION_SECONDS}s`)
+    .sign(getJwtSecret());
+}
+
+/**
+ * Verifies a session JWT token and returns the SessionUser payload or null.
+ */
+export async function verifySessionToken(
+  token: string | undefined
+): Promise<SessionUser | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    const user = payload.user as SessionUser | undefined;
+    if (!user || !user.id || !user.role) return null;
+    return user;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads and verifies the current authenticated user from HTTP-only cookies (Server Components / Route Handlers).
+ */
+export async function getCurrentSession(): Promise<SessionUser | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  return verifySessionToken(token);
+}
+
+export function getSessionCookieOptions() {
+  return {
+    name: SESSION_COOKIE_NAME,
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_DURATION_SECONDS,
+  };
+}
+

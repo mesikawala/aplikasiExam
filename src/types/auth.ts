@@ -1,0 +1,20 @@
+export type UserRole = "ADMIN" | "TEACHER" | "STUDENT";
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  username: string;
+  fullName: string;
+  role: UserRole;
+  identifierLabel: string; // NIP / NIS / Jabatan
+  identifierValue: string;
+  classLabel?: string; // Khusus siswa, misal "XII RPL 1"
+}
+
+export interface AuthResult {
+  success: boolean;
+  message: string;
+  user?: SessionUser;
+  redirectTo?: string;
+}
+
