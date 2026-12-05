@@ -1,26 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #0f172a;
+  --background: #faf9f6;
+  --foreground: #1c232a;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #1c232a;
   --popover: #ffffff;
   --popover-foreground: #0f172a;
-  --primary: #1d4ed8;
+  --primary: #174a78;
   --primary-foreground: #ffffff;
-  --secondary: #eff6ff;
-  --secondary-foreground: #1e40af;
-  --muted: #f8fafc;
-  --muted-foreground: #64748b;
-  --accent: #dbeafe;
-  --accent-foreground: #1e3a8a;
+  --secondary: #eef2f5;
+  --secondary-foreground: #344454;
+  --muted: #f4f3ef;
+  --muted-foreground: #626d76;
+  --accent: #e5edf3;
+  --accent-foreground: #174a78;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --ring: #2563eb;
-  --radius: 0.5rem;
+  --border: #dfe3e4;
+  --input: #cbd2d6;
+  --ring: #174a78;
+  --radius: 0.75rem;
 }
 
 @theme inline {
@@ -55,8 +55,17 @@ html {
   scroll-behavior: smooth;
 }
 
+* {
+  border-color: var(--border);
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
+
+::selection {
+  background: #d7e5f0;
+  color: #17364e;
 }

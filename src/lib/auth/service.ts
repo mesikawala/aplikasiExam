@@ -1,13 +1,13 @@
 import { ROLE_HOME_PATH } from "@/config/navigation";
 import { DEMO_ACCOUNTS } from "@/data/mock-data";
 import { verifyPassword } from "@/lib/auth/password";
-import { prisma } from "@/lib/prisma";
+import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import type { AuthResult, SessionUser, UserRole } from "@/types/auth";
 
 /**
  * Authenticates a user by email or username and password.
- * Uses PostgreSQL via Prisma when ENABLE_DB_AUTH="true", and safely uses
- * Phase 1 bcrypt-verified dummy accounts otherwise.
+ * Automatically queries Supabase PostgreSQL via Prisma when DATABASE_URL is configured,
+ * and falls back to Phase 1 demo accounts when DATABASE_URL is still a placeholder.
  */
 export async function authenticateUser(
   identifier: string,
@@ -15,12 +15,13 @@ export async function authenticateUser(
 ): Promise<AuthResult> {
   const normalized = identifier.trim().toLowerCase();
 
-  if (process.env.ENABLE_DB_AUTH === "true") {
+  if (isDatabaseConfigured()) {
     try {
       const dbUser = await prisma.user.findFirst({
         where: {
           isActive: true,
           OR: [
+            { fullName: { equals: normalized, mode: "insensitive" } },
             { email: { equals: normalized, mode: "insensitive" } },
             { username: { equals: normalized, mode: "insensitive" } },
           ],
@@ -37,7 +38,7 @@ export async function authenticateUser(
       if (!dbUser) {
         return {
           success: false,
-          message: "Email/username atau kata sandi tidak sesuai.",
+          message: "Nama atau token tidak sesuai.",
         };
       }
 
@@ -45,7 +46,7 @@ export async function authenticateUser(
       if (!valid) {
         return {
           success: false,
-          message: "Email/username atau kata sandi tidak sesuai.",
+          message: "Nama atau token tidak sesuai.",
         };
       }
 
@@ -84,17 +85,18 @@ export async function authenticateUser(
         redirectTo: ROLE_HOME_PATH[role],
       };
     } catch (error) {
-      console.error("[AuthService] Gagal terhubung ke PostgreSQL:", error);
+      console.error("[AuthService] Gagal terhubung ke Supabase:", error);
       return {
         success: false,
         message:
-          "Koneksi database belum siap. Pastikan PostgreSQL aktif atau nonaktifkan ENABLE_DB_AUTH untuk mode demo Tahap 1.",
+          "Gagal terhubung ke database Supabase. Pastikan DATABASE_URL benar dan tabel sudah di-push.",
       };
     }
   }
 
   const demoMatch = DEMO_ACCOUNTS.find(
     (entry) =>
+      entry.user.fullName.toLowerCase() === normalized ||
       entry.user.email.toLowerCase() === normalized ||
       entry.user.username.toLowerCase() === normalized
   );
@@ -102,7 +104,7 @@ export async function authenticateUser(
   if (!demoMatch) {
     return {
       success: false,
-      message: "Email/username atau kata sandi tidak sesuai.",
+      message: "Nama atau token tidak sesuai.",
     };
   }
 
@@ -110,7 +112,7 @@ export async function authenticateUser(
   if (!isPasswordValid) {
     return {
       success: false,
-      message: "Email/username atau kata sandi tidak sesuai.",
+      message: "Nama atau token tidak sesuai.",
     };
   }
 
@@ -121,4 +123,3 @@ export async function authenticateUser(
     redirectTo: ROLE_HOME_PATH[demoMatch.user.role],
   };
 }
-

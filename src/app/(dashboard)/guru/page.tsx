@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { TeacherOverview } from "@/components/dashboard/teacher-overview";
 import { getCurrentSession } from "@/lib/auth/session";
+import { getTeacherDashboardData } from "@/lib/db/queries";
 
 export const metadata = {
   title: "Dashboard Guru",
@@ -12,7 +13,14 @@ async function TeacherContent() {
   if (!user) redirect("/login");
   if (user.role !== "TEACHER") redirect("/unauthorized");
 
-  return <TeacherOverview user={user} />;
+  const data = await getTeacherDashboardData(user.id);
+
+  return (
+    <TeacherOverview
+      stats={data.stats}
+      exams={data.exams}
+    />
+  );
 }
 
 export default function TeacherDashboardPage() {
@@ -28,4 +36,3 @@ export default function TeacherDashboardPage() {
     </Suspense>
   );
 }
-

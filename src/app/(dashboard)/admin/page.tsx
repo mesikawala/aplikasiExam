@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AdminOverview } from "@/components/dashboard/admin-overview";
 import { getCurrentSession } from "@/lib/auth/session";
+import { getAdminDashboardData } from "@/lib/db/queries";
 
 export const metadata = {
   title: "Dashboard Admin",
@@ -12,7 +13,14 @@ async function AdminContent() {
   if (!user) redirect("/login");
   if (user.role !== "ADMIN") redirect("/unauthorized");
 
-  return <AdminOverview user={user} />;
+  const data = await getAdminDashboardData();
+
+  return (
+    <AdminOverview
+      stats={data.stats}
+      records={data.records}
+    />
+  );
 }
 
 export default function AdminDashboardPage() {
@@ -28,4 +36,3 @@ export default function AdminDashboardPage() {
     </Suspense>
   );
 }
-

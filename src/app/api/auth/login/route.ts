@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authenticateUser } from "@/lib/auth/service";
 import {
   getSessionCookieOptions,
+  isHttpsRequest,
   signSessionToken,
 } from "@/lib/auth/session";
 import { loginSchema } from "@/lib/validations/auth";
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
     }
 
     const token = await signSessionToken(result.user);
+    const cookieOptions = getSessionCookieOptions(isHttpsRequest(request));
     const response = NextResponse.json({
       success: true,
       message: result.message,
@@ -40,12 +42,12 @@ export async function POST(request: Request) {
       redirectTo: result.redirectTo,
     });
 
-    response.cookies.set(getSessionCookieOptions().name, token, {
-      httpOnly: getSessionCookieOptions().httpOnly,
-      sameSite: getSessionCookieOptions().sameSite,
-      secure: getSessionCookieOptions().secure,
-      path: getSessionCookieOptions().path,
-      maxAge: getSessionCookieOptions().maxAge,
+    response.cookies.set(cookieOptions.name, token, {
+      httpOnly: cookieOptions.httpOnly,
+      sameSite: cookieOptions.sameSite,
+      secure: cookieOptions.secure,
+      path: cookieOptions.path,
+      maxAge: cookieOptions.maxAge,
     });
 
     return response;

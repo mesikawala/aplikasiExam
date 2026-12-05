@@ -17,6 +17,15 @@ export async function proxy(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const sessionUser = await verifySessionToken(token);
 
+  if (pathname === "/") {
+    if (sessionUser) {
+      return NextResponse.redirect(
+        new URL(ROLE_HOME_PATH[sessionUser.role], request.url)
+      );
+    }
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
   if (pathname === "/login") {
     if (sessionUser) {
       return NextResponse.redirect(
@@ -58,6 +67,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     "/admin/:path*",
     "/guru/:path*",
     "/siswa/:path*",
@@ -65,4 +75,3 @@ export const config = {
     "/login",
   ],
 };
-

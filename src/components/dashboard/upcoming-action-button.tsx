@@ -17,6 +17,7 @@ interface UpcomingActionButtonProps {
   label: string;
   featureTitle: string;
   phaseLabel?: string;
+  buttonBadgeLabel?: string;
   description: string;
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
@@ -27,6 +28,7 @@ export function UpcomingActionButton({
   label,
   featureTitle,
   phaseLabel = "Tahap Berikutnya",
+  buttonBadgeLabel = phaseLabel,
   description,
   variant = "outline",
   size = "sm",
@@ -44,8 +46,15 @@ export function UpcomingActionButton({
         className={className}
       >
         <span>{label}</span>
-        <Badge variant="muted" className="ml-1 px-1.5 py-0 text-[10px]">
-          {phaseLabel}
+        <Badge
+          variant="muted"
+          className={
+            buttonBadgeLabel === "+"
+              ? "ml-1 flex size-5 items-center justify-center px-0 py-0 text-sm"
+              : "ml-1 px-1.5 py-0 text-[10px]"
+          }
+        >
+          {buttonBadgeLabel}
         </Badge>
       </Button>
 

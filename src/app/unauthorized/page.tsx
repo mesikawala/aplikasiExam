@@ -27,7 +27,7 @@ export default function UnauthorizedPage() {
               <Link href="/dashboard">Ke Dashboard Saya</Link>
             </Button>
             <Button asChild variant="outline">
-              <Link href="/">Ke Beranda Publik</Link>
+              <Link href="/login">Ke Halaman Login</Link>
             </Button>
           </div>
         </CardContent>

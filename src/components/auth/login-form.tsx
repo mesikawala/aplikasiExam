@@ -1,32 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import {
-  AlertCircle,
-  Eye,
-  EyeOff,
-  Loader2,
-  LogIn,
-  ShieldCheck,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ROLE_LABEL } from "@/config/navigation";
-import { DEMO_ACCOUNTS } from "@/data/mock-data";
+import { useSearchParams } from "next/navigation";
+import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
+import { LoginIllustration } from "@/components/auth/login-illustration";
 import { loginSchema } from "@/lib/validations/auth";
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl");
 
@@ -39,13 +19,6 @@ export function LoginForm() {
   }>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleDemoFill = (email: string, demoPassword: string) => {
-    setIdentifier(email);
-    setPassword(demoPassword);
-    setFieldErrors({});
-    setServerError(null);
-  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -73,6 +46,7 @@ export function LoginForm() {
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),
       });
@@ -90,8 +64,7 @@ export function LoginForm() {
           ? callbackUrl
           : data.redirectTo || "/dashboard";
 
-      router.push(targetPath);
-      router.refresh();
+      window.location.assign(targetPath);
     } catch {
       setServerError("Terjadi gangguan jaringan. Silakan coba kembali.");
       setIsSubmitting(false);
@@ -99,151 +72,153 @@ export function LoginForm() {
   };
 
   return (
-    <div className="w-full max-w-md space-y-5">
-      <Card className="border-slate-200 bg-white">
-        <CardHeader className="space-y-2 pb-4">
-          <div className="flex items-center justify-between">
-            <Badge variant="secondary" className="gap-1">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Portal Autentikasi
-            </Badge>
-            <span className="text-xs text-slate-400">Tahap 1</span>
+    <div className="relative w-full max-w-[920px] overflow-hidden rounded-[28px] border border-[#245e92] bg-[#174a78] shadow-2xl">
+      <div className="grid min-h-[540px] lg:grid-cols-12">
+        {/* Panel Kiri: Putih dengan Ilustrasi Robot Animasi & Wavy Divider */}
+        <div className="relative flex flex-col items-center justify-center bg-white px-7 py-8 sm:px-9 lg:col-span-5 lg:pr-14">
+          {/* Wavy Divider SVG (Desktop) */}
+          <svg
+            viewBox="0 0 120 600"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-px top-0 hidden h-full w-16 lg:block"
+          >
+            <path
+              d="M120 0H28C8 92 78 190 76 300C74 410 4 505 32 600H120V0Z"
+              fill="#174a78"
+            />
+          </svg>
+
+          {/* Ilustrasi CBT Hidup */}
+          <div className="relative z-10 flex flex-col items-center justify-center">
+            <LoginIllustration />
           </div>
-          <CardTitle className="text-xl">Masuk ke EduTest</CardTitle>
-          <CardDescription>
-            Gunakan akun Admin, Guru, atau Siswa untuk mengakses dashboard sesuai hak akses Anda.
-          </CardDescription>
-        </CardHeader>
+        </div>
 
-        <CardContent>
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            {serverError && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{serverError}</span>
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <Label htmlFor="identifier">Email atau Username</Label>
-              <Input
-                id="identifier"
-                name="identifier"
-                type="text"
-                autoComplete="username"
-                placeholder="Contoh: admin@edutest.sch.id"
-                value={identifier}
-                onChange={(e) => {
-                  setIdentifier(e.target.value);
-                  if (fieldErrors.identifier) {
-                    setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
-                  }
-                }}
-                aria-invalid={Boolean(fieldErrors.identifier)}
-              />
-              {fieldErrors.identifier && (
-                <p className="text-xs font-medium text-red-600">
-                  {fieldErrors.identifier}
-                </p>
-              )}
+        {/* Panel Kanan: Biru Tua dengan Form Pill Minimalis */}
+        <div className="relative flex flex-col justify-center bg-[#174a78] px-7 py-8 text-white sm:px-10 lg:col-span-7 lg:py-9">
+          <div className="mx-auto w-full max-w-[330px] py-4">
+            <div className="mb-6">
+              <h1 className="text-3xl font-semibold tracking-tight text-white">
+                Login
+              </h1>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="password">Kata Sandi</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  placeholder="Masukkan kata sandi"
-                  value={password}
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+              {serverError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-2xl border border-red-300/40 bg-red-950/60 px-3.5 py-2.5 text-xs text-red-100"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
+                  <span>{serverError}</span>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="identifier"
+                  className="block pl-2 text-xs font-medium text-[#d7e5f0]"
+                >
+                  Nama
+                </label>
+                <input
+                  id="identifier"
+                  name="identifier"
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  placeholder="Masukkan nama"
+                  value={identifier}
                   onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (fieldErrors.password) {
-                      setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                    setIdentifier(e.target.value);
+                    if (fieldErrors.identifier) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        identifier: undefined,
+                      }));
                     }
                   }}
-                  className="pr-10"
-                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-invalid={Boolean(fieldErrors.identifier)}
+                  className="h-11 w-full rounded-full border border-[#2c679c] bg-[#0f3456] px-4 text-sm text-white placeholder:text-[#7ca2c4] focus:border-[#6da8dc] focus:outline-none focus:ring-2 focus:ring-[#6da8dc]/40"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                  aria-label={
-                    showPassword
-                      ? "Sembunyikan kata sandi"
-                      : "Tampilkan kata sandi"
-                  }
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
+                {fieldErrors.identifier && (
+                  <p className="pl-2 text-xs text-amber-200">
+                    {fieldErrors.identifier}
+                  </p>
+                )}
               </div>
-              {fieldErrors.password && (
-                <p className="text-xs font-medium text-red-600">
-                  {fieldErrors.password}
-                </p>
-              )}
-            </div>
 
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Memverifikasi...
-                </>
-              ) : (
-                <>
-                  <LogIn className="h-4 w-4" />
-                  Masuk Sekarang
-                </>
-              )}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="password"
+                  className="block pl-2 text-xs font-medium text-[#d7e5f0]"
+                >
+                  Token
+                </label>
+                <div className="relative">
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    placeholder="Masukkan token"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          password: undefined,
+                        }));
+                      }
+                    }}
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    className="h-11 w-full rounded-full border border-[#2c679c] bg-[#0f3456] pl-4 pr-11 text-sm text-white placeholder:text-[#7ca2c4] focus:border-[#6da8dc] focus:outline-none focus:ring-2 focus:ring-[#6da8dc]/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#8eb1d1] hover:text-white cursor-pointer"
+                    aria-label={
+                      showPassword ? "Sembunyikan token" : "Tampilkan token"
+                    }
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+                {fieldErrors.password && (
+                  <p className="pl-2 text-xs text-amber-200">
+                    {fieldErrors.password}
+                  </p>
+                )}
+              </div>
 
-      <Card className="border-blue-200 bg-blue-50/60">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm text-blue-900">
-            Akun Demo Tahap 1 (Isi Otomatis)
-          </CardTitle>
-          <CardDescription className="text-xs text-blue-800/80">
-            Klik salah satu peran di bawah untuk mencoba autentikasi dan dashboard berbasis role. Kata sandi semua akun demo:{" "}
-            <code className="rounded bg-white px-1.5 py-0.5 font-mono text-blue-900 border border-blue-200">
-              EduTest123!
-            </code>
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {DEMO_ACCOUNTS.map((account) => (
-            <button
-              key={account.user.id}
-              type="button"
-              onClick={() =>
-                handleDemoFill(account.user.email, account.demoPasswordHint)
-              }
-              className="flex flex-col items-start rounded-lg border border-blue-200 bg-white px-3 py-2 text-left transition-colors hover:border-blue-500 hover:bg-blue-50 cursor-pointer"
-            >
-              <span className="text-xs font-semibold text-blue-800">
-                {ROLE_LABEL[account.user.role]}
-              </span>
-              <span className="mt-0.5 truncate w-full text-[11px] text-slate-500">
-                {account.user.username}
-              </span>
-            </button>
-          ))}
-        </CardContent>
-      </Card>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#4f8fc9] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#5e9dd5] focus:outline-none focus:ring-2 focus:ring-white/60 disabled:opacity-60 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Memverifikasi...
+                  </>
+                ) : (
+                  "Masuk ke Portal EduTest"
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
-

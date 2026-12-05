@@ -45,6 +45,13 @@ export const SIDEBAR_NAV_BY_ROLE: Record<UserRole, SidebarNavItem[]> = {
       status: "active",
     },
     {
+      id: "admin-student-table",
+      label: "Tabel Siswa",
+      href: "/admin/siswa",
+      icon: "users",
+      status: "active",
+    },
+    {
       id: "admin-students",
       label: "Data Siswa",
       href: "#tahap-2-siswa",

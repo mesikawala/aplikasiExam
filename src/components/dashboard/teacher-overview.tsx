@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { FileCheck2, FileUp, Search, Sparkles, UploadCloud } from "lucide-react";
-import { PhaseNoticeBanner } from "@/components/dashboard/phase-notice-banner";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { UpcomingActionButton } from "@/components/dashboard/upcoming-action-button";
 import { Badge } from "@/components/ui/badge";
@@ -22,11 +21,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { TEACHER_EXAMS, TEACHER_STATS } from "@/data/mock-data";
-import type { SessionUser } from "@/types/auth";
+import type { DashboardStatItem, TeacherExamSummary } from "@/types/academic";
 
 interface TeacherOverviewProps {
-  user: SessionUser;
+  stats: DashboardStatItem[];
+  exams: TeacherExamSummary[];
 }
 
 const IMPORT_PIPELINE_STEPS = [
@@ -47,13 +46,16 @@ const IMPORT_PIPELINE_STEPS = [
   },
 ];
 
-export function TeacherOverview({ user }: TeacherOverviewProps) {
+export function TeacherOverview({
+  stats,
+  exams,
+}: TeacherOverviewProps) {
   const [query, setQuery] = useState("");
   const [examFilter, setExamFilter] = useState<"ALL" | "DAILY" | "SEMESTER">("ALL");
 
   const filteredExams = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return TEACHER_EXAMS.filter((exam) => {
+    return exams.filter((exam) => {
       const matchesType = examFilter === "ALL" || exam.type === examFilter;
       const matchesQuery =
         !q ||
@@ -62,7 +64,7 @@ export function TeacherOverview({ user }: TeacherOverviewProps) {
         exam.className.toLowerCase().includes(q);
       return matchesType && matchesQuery;
     });
-  }, [query, examFilter]);
+  }, [query, examFilter, exams]);
 
   return (
     <div className="space-y-6">
@@ -71,9 +73,6 @@ export function TeacherOverview({ user }: TeacherOverviewProps) {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Dashboard Guru
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Selamat datang, {user.fullName}. Kelola mata pelajaran, soal, dan jadwal ujian Anda.
-          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -93,13 +92,8 @@ export function TeacherOverview({ user }: TeacherOverviewProps) {
         </div>
       </div>
 
-      <PhaseNoticeBanner
-        title="Fondasi Dashboard Guru Aktif"
-        description="Data mata pelajaran dan ujian berikut merupakan data contoh Tahap 1. Pembuatan soal, ujian online, dan AI import soal DOCX/PDF akan dikerjakan pada tahap berikutnya."
-      />
-
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {TEACHER_STATS.map((stat) => (
+        {stats.map((stat) => (
           <StatCard key={stat.id} stat={stat} />
         ))}
       </div>

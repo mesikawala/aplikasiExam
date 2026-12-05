@@ -9,16 +9,16 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-blue-700 text-white hover:bg-blue-800 shadow-xs",
+          "bg-[#174a78] text-white hover:bg-[#123d64]",
         destructive:
-          "bg-red-600 text-white hover:bg-red-700 shadow-xs",
+          "bg-red-700 text-white hover:bg-red-800",
         outline:
-          "border border-slate-200 bg-white text-slate-700 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200",
+          "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-[#174a78] hover:border-slate-300",
         secondary:
-          "bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-100",
+          "bg-[#edf2f5] text-[#174a78] hover:bg-[#e4ebf0] border border-slate-200",
         ghost:
-          "text-slate-600 hover:bg-blue-50 hover:text-blue-700",
-        link: "text-blue-700 underline-offset-4 hover:underline",
+          "text-slate-600 hover:bg-slate-100 hover:text-[#174a78]",
+        link: "text-[#174a78] underline-offset-4 hover:underline",
       },
       size: {
         default: "h-10 px-4 py-2",

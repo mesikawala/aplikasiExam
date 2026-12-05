@@ -64,6 +64,21 @@ export interface AdminAcademicRecord {
   academicYear: string;
 }
 
+export interface AdminStudentRow {
+  id: string;
+  fullName: string;
+  nisn: string;
+  seatNumber: string;
+  isActive: boolean;
+}
+
+export interface AdminClassStudentGroup {
+  id: string;
+  className: string;
+  major: string;
+  students: AdminStudentRow[];
+}
+
 export interface TeacherExamSummary {
   id: string;
   title: string;

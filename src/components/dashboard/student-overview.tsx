@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import { PhaseNoticeBanner } from "@/components/dashboard/phase-notice-banner";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { UpcomingActionButton } from "@/components/dashboard/upcoming-action-button";
 import { Badge } from "@/components/ui/badge";
@@ -22,14 +21,23 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { STUDENT_EXAMS, STUDENT_STATS } from "@/data/mock-data";
+import type {
+  DashboardStatItem,
+  StudentExamScheduleItem,
+} from "@/types/academic";
 import type { SessionUser } from "@/types/auth";
 
 interface StudentOverviewProps {
   user: SessionUser;
+  stats: DashboardStatItem[];
+  exams: StudentExamScheduleItem[];
 }
 
-export function StudentOverview({ user }: StudentOverviewProps) {
+export function StudentOverview({
+  user,
+  stats,
+  exams,
+}: StudentOverviewProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "Semua" | "Tersedia" | "Terjadwal" | "Selesai"
@@ -37,7 +45,7 @@ export function StudentOverview({ user }: StudentOverviewProps) {
 
   const filteredExams = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return STUDENT_EXAMS.filter((exam) => {
+    return exams.filter((exam) => {
       const matchesStatus =
         statusFilter === "Semua" || exam.state === statusFilter;
       const matchesQuery =
@@ -47,7 +55,7 @@ export function StudentOverview({ user }: StudentOverviewProps) {
         exam.teacherName.toLowerCase().includes(q);
       return matchesStatus && matchesQuery;
     });
-  }, [query, statusFilter]);
+  }, [query, statusFilter, exams]);
 
   return (
     <div className="space-y-6">
@@ -61,9 +69,6 @@ export function StudentOverview({ user }: StudentOverviewProps) {
               <Badge variant="secondary">Kelas {user.classLabel}</Badge>
             )}
           </div>
-          <p className="mt-1 text-sm text-slate-600">
-            Selamat datang, {user.fullName}. Pantau jadwal ujian online dan hasil belajar Anda.
-          </p>
         </div>
 
         <UpcomingActionButton
@@ -74,13 +79,8 @@ export function StudentOverview({ user }: StudentOverviewProps) {
         />
       </div>
 
-      <PhaseNoticeBanner
-        title="Fondasi Dashboard Siswa Aktif"
-        description="Jadwal ujian dan nilai di bawah ini menggunakan data contoh Tahap 1. Ruang ujian CBT dengan timer, penyimpanan jawaban otomatis, dan hasil penilaian penuh akan hadir di Tahap 3."
-      />
-
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {STUDENT_STATS.map((stat) => (
+        {stats.map((stat) => (
           <StatCard key={stat.id} stat={stat} />
         ))}
       </div>

@@ -162,52 +162,24 @@ export interface DemoAccountRecord {
 }
 
 /**
- * Password untuk seluruh akun demo Tahap 1: "EduTest123!"
- * Hash dibuat dengan bcryptjs (cost 10) agar proses verifikasi tetap nyata.
+/**
+ * Akun default fallback jika database belum aktif.
+ * Nama: "pengawasUjian522" | Token: "111111"
  */
 export const DEMO_ACCOUNTS: DemoAccountRecord[] = [
   {
     user: {
       id: "demo-admin-1",
-      email: "admin@edutest.sch.id",
-      username: "admin",
-      fullName: "Hendra Wijaya, S.Kom.",
+      email: "pengawasujian522@edutest.sch.id",
+      username: "pengawasUjian522",
+      fullName: "pengawasUjian522",
       role: "ADMIN",
       identifierLabel: "Jabatan",
-      identifierValue: "Kepala Tata Usaha & Admin CBT",
+      identifierValue: "Pengawas Ujian & Admin CBT",
     },
     passwordHash:
-      "$2b$10$kflKW422p6qvWPslxpXenuWSyt/u9LNFQje3e16aZyTCDnoqaGIwu",
-    demoPasswordHint: "EduTest123!",
-  },
-  {
-    user: {
-      id: "demo-teacher-1",
-      email: "guru@edutest.sch.id",
-      username: "guru",
-      fullName: "Budi Santoso, S.Pd., M.Kom.",
-      role: "TEACHER",
-      identifierLabel: "NIP",
-      identifierValue: "19840512 201001 1 014",
-    },
-    passwordHash:
-      "$2b$10$kflKW422p6qvWPslxpXenuWSyt/u9LNFQje3e16aZyTCDnoqaGIwu",
-    demoPasswordHint: "EduTest123!",
-  },
-  {
-    user: {
-      id: "demo-student-1",
-      email: "siswa@edutest.sch.id",
-      username: "siswa",
-      fullName: "Nadia Putri Maharani",
-      role: "STUDENT",
-      identifierLabel: "NIS",
-      identifierValue: "202410042",
-      classLabel: "XII RPL 1",
-    },
-    passwordHash:
-      "$2b$10$kflKW422p6qvWPslxpXenuWSyt/u9LNFQje3e16aZyTCDnoqaGIwu",
-    demoPasswordHint: "EduTest123!",
+      "$2b$10$SfEzh1SFpuOUdouE.yWDnuUduoeeRjMQlmMudfWWq8tG5p0yTMeEO",
+    demoPasswordHint: "111111",
   },
 ];
 
