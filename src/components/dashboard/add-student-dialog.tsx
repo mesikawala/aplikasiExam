@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Loader2, Plus } from "lucide-react";
+import { AlertCircle, Check, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,8 +17,13 @@ import { Label } from "@/components/ui/label";
 import { createStudentSchema } from "@/lib/validations/student";
 
 type FormErrors = Partial<
-  Record<"fullName" | "seatNumber" | "nisn" | "grade" | "majorCode" | "token", string>
+  Record<"fullName" | "seatNumber" | "nisn" | "grade" | "majorCode", string>
 >;
+
+interface CreatedStudentInfo {
+  fullName: string;
+  className: string;
+}
 
 export function AddStudentDialog() {
   const router = useRouter();
@@ -27,9 +32,9 @@ export function AddStudentDialog() {
   const [fullName, setFullName] = useState("");
   const [seatNumber, setSeatNumber] = useState("");
   const [nisn, setNisn] = useState("");
+  const [createdStudent, setCreatedStudent] = useState<CreatedStudentInfo | null>(null);
   const [grade, setGrade] = useState<"X" | "XI" | "XII">("X");
   const [majorCode, setMajorCode] = useState<"RPL" | "AKL">("RPL");
-  const [token, setToken] = useState("");
 
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -39,9 +44,9 @@ export function AddStudentDialog() {
     setFullName("");
     setSeatNumber("");
     setNisn("");
+    setCreatedStudent(null);
     setGrade("X");
     setMajorCode("RPL");
-    setToken("");
     setFieldErrors({});
     setServerError(null);
   };
@@ -63,7 +68,6 @@ export function AddStudentDialog() {
       nisn,
       grade,
       majorCode,
-      token,
     });
 
     if (!parsed.success) {
@@ -97,7 +101,10 @@ export function AddStudentDialog() {
       }
 
       setIsSubmitting(false);
-      handleOpenChange(false);
+      setCreatedStudent(data.student ? {
+        fullName: data.student.fullName,
+        className: data.student.className,
+      } : null);
       router.refresh();
     } catch {
       setServerError("Terjadi gangguan jaringan. Silakan coba kembali.");
@@ -109,7 +116,7 @@ export function AddStudentDialog() {
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => handleOpenChange(true)}
         className="inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-full bg-[#174a78] px-4 text-sm font-medium text-white transition-colors hover:bg-[#123c63] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#174a78] focus-visible:ring-offset-2"
       >
         <span>Tambah Siswa</span>
@@ -120,6 +127,26 @@ export function AddStudentDialog() {
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="max-w-md">
+          {createdStudent ? (
+            <>
+              <DialogHeader>
+                <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+                  <Check className="h-5 w-5" />
+                </div>
+                <DialogTitle>Siswa berhasil ditambahkan</DialogTitle>
+                <DialogDescription>
+                  {createdStudent.fullName} · Kelas {createdStudent.className}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-900">
+                Data siswa sudah tersimpan. Siswa login menggunakan Nama, NISN, dan Token Kelas yang dibuat di halaman Tabel Siswa.
+              </div>
+              <DialogFooter>
+                <Button type="button" onClick={() => handleOpenChange(false)}>Selesai</Button>
+              </DialogFooter>
+            </>
+          ) : (
+          <>
           <DialogHeader>
             <DialogTitle>Tambah Siswa Baru</DialogTitle>
             <DialogDescription>
@@ -239,27 +266,6 @@ export function AddStudentDialog() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="student-token">
-                Token Login{" "}
-                <span className="font-normal text-slate-400">(opsional)</span>
-              </Label>
-              <Input
-                id="student-token"
-                value={token}
-                onChange={(e) => {
-                  setToken(e.target.value);
-                  if (fieldErrors.token) {
-                    setFieldErrors((prev) => ({ ...prev, token: undefined }));
-                  }
-                }}
-                placeholder="Kosongkan untuk default: 123456"
-              />
-              {fieldErrors.token && (
-                <p className="text-xs text-red-600">{fieldErrors.token}</p>
-              )}
-            </div>
-
             <DialogFooter className="pt-2">
               <Button
                 type="button"
@@ -281,6 +287,8 @@ export function AddStudentDialog() {
               </Button>
             </DialogFooter>
           </form>
+          </>
+          )}
         </DialogContent>
       </Dialog>
     </>

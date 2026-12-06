@@ -1,4 +1,10 @@
 import { NextResponse } from "next/server";
+import {
+  checkLoginRateLimit,
+  clearLoginRateLimit,
+  getClientRateLimitKey,
+  recordFailedLoginAttempt,
+} from "@/lib/auth/rate-limit";
 import { authenticateUser } from "@/lib/auth/service";
 import {
   getSessionCookieOptions,
@@ -21,20 +27,42 @@ export async function POST(request: Request) {
       );
     }
 
+    const rateKey = getClientRateLimitKey(
+      request,
+      parsed.data.nisn || parsed.data.identifier
+    );
+    const rateStatus = checkLoginRateLimit(rateKey);
+    if (!rateStatus.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Terlalu banyak percobaan login. Silakan coba lagi dalam ${rateStatus.retryAfterSec} detik.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const result = await authenticateUser(
       parsed.data.identifier,
-      parsed.data.password
+      parsed.data.password,
+      parsed.data.nisn
     );
 
     if (!result.success || !result.user) {
+      recordFailedLoginAttempt(rateKey);
       return NextResponse.json(
         { success: false, message: result.message },
         { status: 401 }
       );
     }
 
+    clearLoginRateLimit(rateKey);
+
     const token = await signSessionToken(result.user);
-    const cookieOptions = getSessionCookieOptions(isHttpsRequest(request));
+    const cookieOptions = getSessionCookieOptions(
+      isHttpsRequest(request),
+      result.user.role
+    );
     const response = NextResponse.json({
       success: true,
       message: result.message,
@@ -58,4 +86,3 @@ export async function POST(request: Request) {
     );
   }
 }
-

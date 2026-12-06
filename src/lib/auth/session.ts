@@ -1,25 +1,29 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { getAuthSecretString } from "@/lib/auth/crypto";
 import type { SessionUser } from "@/types/auth";
 
 export const SESSION_COOKIE_NAME = "edutest_session";
-const SESSION_DURATION_SECONDS = 60 * 60 * 8; // 8 jam
+const STAFF_SESSION_DURATION_SECONDS = 60 * 60 * 8; // 8 jam
+const STUDENT_SESSION_DURATION_SECONDS = 60 * 60 * 3; // 3 jam
 
 function getJwtSecret(): Uint8Array {
-  const secret =
-    process.env.AUTH_SECRET ||
-    "edutest-local-dev-secret-change-in-production-min-32-chars";
-  return new TextEncoder().encode(secret);
+  return new TextEncoder().encode(getAuthSecretString());
 }
 
 /**
- * Signs an encrypted/verified JWT session token containing the SessionUser payload.
+ * Signs a verified JWT session token containing the SessionUser payload.
  */
 export async function signSessionToken(user: SessionUser): Promise<string> {
+  const duration =
+    user.role === "STUDENT"
+      ? STUDENT_SESSION_DURATION_SECONDS
+      : STAFF_SESSION_DURATION_SECONDS;
+
   return new SignJWT({ user })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_DURATION_SECONDS}s`)
+    .setExpirationTime(`${duration}s`)
     .sign(getJwtSecret());
 }
 
@@ -41,7 +45,7 @@ export async function verifySessionToken(
 }
 
 /**
- * Reads and verifies the current authenticated user from HTTP-only cookies (Server Components / Route Handlers).
+ * Reads and verifies the current authenticated user from HTTP-only cookies.
  */
 export async function getCurrentSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
@@ -61,14 +65,19 @@ export function isHttpsRequest(request: Request): boolean {
   }
 }
 
-export function getSessionCookieOptions(secure: boolean) {
+export function getSessionCookieOptions(
+  secure: boolean,
+  role?: SessionUser["role"]
+) {
   return {
     name: SESSION_COOKIE_NAME,
     httpOnly: true,
     sameSite: "lax" as const,
     secure,
     path: "/",
-    maxAge: SESSION_DURATION_SECONDS,
+    maxAge:
+      role === "STUDENT"
+        ? STUDENT_SESSION_DURATION_SECONDS
+        : STAFF_SESSION_DURATION_SECONDS,
   };
 }
-

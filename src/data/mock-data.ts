@@ -159,6 +159,7 @@ export interface DemoAccountRecord {
   /** bcrypt hash for "EduTest123!" */
   passwordHash: string;
   demoPasswordHint: string;
+  demoSeatNumber?: string;
 }
 
 /**
@@ -180,6 +181,22 @@ export const DEMO_ACCOUNTS: DemoAccountRecord[] = [
     passwordHash:
       "$2b$10$SfEzh1SFpuOUdouE.yWDnuUduoeeRjMQlmMudfWWq8tG5p0yTMeEO",
     demoPasswordHint: "111111",
+  },
+  {
+    user: {
+      id: "demo-student-1",
+      email: "siswa@edutest.sch.id",
+      username: "siswa",
+      fullName: "siswa",
+      role: "STUDENT",
+      identifierLabel: "NIS",
+      identifierValue: "DEMO-001",
+      classLabel: "XII RPL 1",
+    },
+    passwordHash:
+      "$2b$10$y23Im2OZF8pjd0elZWqsh.iTycdTpkw0uPAThlcTSdJ9OktXhdiu2",
+    demoPasswordHint: "111111",
+    demoSeatNumber: "DEMO-01",
   },
 ];
 

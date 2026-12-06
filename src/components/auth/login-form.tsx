@@ -6,10 +6,12 @@ import { loginSchema } from "@/lib/validations/auth";
 
 export function LoginForm() {
   const [identifier, setIdentifier] = useState("");
+  const [nisn, setNisn] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
     identifier?: string;
+    nisn?: string;
     password?: string;
   }>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -19,13 +21,20 @@ export function LoginForm() {
     e.preventDefault();
     setServerError(null);
 
-    const parsed = loginSchema.safeParse({ identifier, password });
+    const parsed = loginSchema.safeParse({ identifier, nisn, password });
     if (!parsed.success) {
-      const nextErrors: { identifier?: string; password?: string } = {};
+      const nextErrors: {
+        identifier?: string;
+        nisn?: string;
+        password?: string;
+      } = {};
       for (const issue of parsed.error.issues) {
         const key = issue.path[0];
         if (key === "identifier" && !nextErrors.identifier) {
           nextErrors.identifier = issue.message;
+        }
+        if (key === "nisn" && !nextErrors.nisn) {
+          nextErrors.nisn = issue.message;
         }
         if (key === "password" && !nextErrors.password) {
           nextErrors.password = issue.message;
@@ -54,7 +63,9 @@ export function LoginForm() {
         return;
       }
 
-      const callbackUrl = new URL(window.location.href).searchParams.get("callbackUrl");
+      const callbackUrl = new URL(window.location.href).searchParams.get(
+        "callbackUrl"
+      );
       const targetPath =
         callbackUrl &&
         callbackUrl.startsWith("/") &&
@@ -118,6 +129,35 @@ export function LoginForm() {
 
       <div className="space-y-1.5">
         <label
+          htmlFor="nisn"
+          className="block pl-2 text-xs font-medium text-[#d7e5f0]"
+        >
+          NISN
+        </label>
+        <input
+          id="nisn"
+          name="nisn"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="Masukkan NISN"
+          value={nisn}
+          onChange={(e) => {
+            setNisn(e.target.value);
+            if (fieldErrors.nisn) {
+              setFieldErrors((prev) => ({ ...prev, nisn: undefined }));
+            }
+          }}
+          aria-invalid={Boolean(fieldErrors.nisn)}
+          className="h-11 w-full rounded-full border border-[#2c679c] bg-[#0f3456] px-4 text-sm text-white placeholder:text-[#7ca2c4] focus:border-[#6da8dc] focus:outline-none focus:ring-2 focus:ring-[#6da8dc]/40"
+        />
+        {fieldErrors.nisn && (
+          <p className="pl-2 text-xs text-amber-200">{fieldErrors.nisn}</p>
+        )}
+      </div>
+
+      <div className="space-y-1.5">
+        <label
           htmlFor="password"
           className="block pl-2 text-xs font-medium text-[#d7e5f0]"
         >
@@ -159,9 +199,7 @@ export function LoginForm() {
           </button>
         </div>
         {fieldErrors.password && (
-          <p className="pl-2 text-xs text-amber-200">
-            {fieldErrors.password}
-          </p>
+          <p className="pl-2 text-xs text-amber-200">{fieldErrors.password}</p>
         )}
       </div>
 

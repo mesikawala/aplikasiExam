@@ -8,6 +8,7 @@ import {
   TEACHER_EXAMS,
   TEACHER_STATS,
 } from "@/data/mock-data";
+import { decryptSecretText } from "@/lib/auth/crypto";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import type {
   AdminAcademicRecord,
@@ -422,8 +423,12 @@ export async function getAdminStudentsByClass(): Promise<
   const emptyGroups: AdminClassStudentGroup[] = ADMIN_CLASS_GROUPS.map(
     (group) => ({
       id: `${group.grade}-${group.code}`,
+      grade: group.grade,
+      majorCode: group.code,
       className: `${group.grade} ${group.code}`,
       major: group.major,
+      activeToken: null,
+      tokenExpiresAt: null,
       students: [],
     })
   );
@@ -433,18 +438,31 @@ export async function getAdminStudentsByClass(): Promise<
   }
 
   try {
-    const students = await prisma.student.findMany({
-      include: {
-        user: true,
-        class: {
-          include: { major: true },
+    const [students, classes] = await Promise.all([
+      prisma.student.findMany({
+        include: {
+          user: true,
+          class: {
+            include: { major: true },
+          },
+          major: true,
         },
-        major: true,
-      },
-      orderBy: {
-        user: { fullName: "asc" },
-      },
-    });
+        orderBy: {
+          user: { fullName: "asc" },
+        },
+      }),
+      prisma.class.findMany({
+        include: {
+          major: true,
+          academicYear: true,
+        },
+        orderBy: {
+          updatedAt: "desc",
+        },
+      }),
+    ]);
+
+    const nowMs = Date.now();
 
     return ADMIN_CLASS_GROUPS.map((group) => {
       const matched = students.filter((student) =>
@@ -455,10 +473,30 @@ export async function getAdminStudentsByClass(): Promise<
         )
       );
 
+      const matchedClass = classes.find((cls) =>
+        matchesClassGroup(cls.name, cls.major?.name, group)
+      );
+
+      const isTokenValid =
+        Boolean(matchedClass?.examTokenEncrypted) &&
+        Boolean(matchedClass?.examTokenExpiresAt) &&
+        (matchedClass?.examTokenExpiresAt?.getTime() ?? 0) > nowMs;
+
+      const activeToken = isTokenValid
+        ? decryptSecretText(matchedClass?.examTokenEncrypted)
+        : null;
+
       return {
         id: `${group.grade}-${group.code}`,
+        grade: group.grade,
+        majorCode: group.code,
         className: `${group.grade} ${group.code}`,
         major: group.major,
+        activeToken,
+        tokenExpiresAt:
+          isTokenValid && matchedClass?.examTokenExpiresAt
+            ? matchedClass.examTokenExpiresAt.toISOString()
+            : null,
         students: matched.map((student) => ({
           id: student.id,
           fullName: student.user.fullName,

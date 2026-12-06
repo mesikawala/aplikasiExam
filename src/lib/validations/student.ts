@@ -27,13 +27,6 @@ export const createStudentSchema = z.object({
   majorCode: z.enum(["RPL", "AKL"], {
     message: "Pilih jurusan (RPL atau AKL).",
   }),
-  token: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val.length === 0 || val.length >= 6,
-      "Token minimal 6 karakter (atau kosongkan untuk default 123456)."
-    ),
 });
 
 export type CreateStudentInput = z.infer<typeof createStudentSchema>;

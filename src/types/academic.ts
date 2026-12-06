@@ -74,8 +74,12 @@ export interface AdminStudentRow {
 
 export interface AdminClassStudentGroup {
   id: string;
+  grade: "X" | "XI" | "XII";
+  majorCode: "RPL" | "AKL";
   className: string;
   major: string;
+  activeToken: string | null;
+  tokenExpiresAt: string | null;
   students: AdminStudentRow[];
 }
 

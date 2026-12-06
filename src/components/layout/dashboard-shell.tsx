@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { Topbar } from "@/components/layout/topbar";
@@ -13,6 +13,34 @@ interface DashboardShellProps {
 
 export function DashboardShell({ user, children }: DashboardShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (user.role !== "STUDENT") return;
+
+    let loggingOut = false;
+    const endStudentSession = (redirect: boolean) => {
+      if (loggingOut) return;
+      loggingOut = true;
+      void fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+      }).finally(() => {
+        if (redirect) window.location.replace("/login");
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) endStudentSession(true);
+    };
+    const handlePageHide = () => endStudentSession(false);
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pagehide", handlePageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", handlePageHide);
+    };
+  }, [user.role]);
 
   return (
     <div className="flex min-h-screen bg-slate-50">
@@ -50,10 +78,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar
-          user={user}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-        />
+        <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-6xl space-y-6">{children}</div>
         </main>

@@ -1,20 +1,11 @@
 import { NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
 import { Prisma, Role } from "@prisma/client";
 import { hashPassword } from "@/lib/auth/password";
 import { getCurrentSession } from "@/lib/auth/session";
+import { ensureClassRecord } from "@/lib/db/classes";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import { createStudentSchema } from "@/lib/validations/student";
-
-const GRADE_TO_LEVEL: Record<"X" | "XI" | "XII", number> = {
-  X: 10,
-  XI: 11,
-  XII: 12,
-};
-
-const MAJOR_NAMES: Record<"RPL" | "AKL", string> = {
-  RPL: "Rekayasa Perangkat Lunak",
-  AKL: "Akuntansi & Keuangan Lembaga",
-};
 
 export async function POST(request: Request) {
   try {
@@ -58,58 +49,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const { fullName, seatNumber, nisn, grade, majorCode, token } = parsed.data;
-    const rawToken = token.length >= 6 ? token : "123456";
-    const passwordHash = await hashPassword(rawToken);
-    const className = `${grade} ${majorCode}`;
-    const gradeLevel = GRADE_TO_LEVEL[grade];
-    const majorName = MAJOR_NAMES[majorCode];
+    const { fullName, seatNumber, nisn, grade, majorCode } = parsed.data;
+    const initialSecret = randomBytes(32).toString("hex");
+    const passwordHash = await hashPassword(initialSecret);
 
     const created = await prisma.$transaction(async (tx) => {
-      let academicYear = await tx.academicYear.findFirst({
-        where: { isActive: true },
-      });
-
-      if (!academicYear) {
-        academicYear = await tx.academicYear.upsert({
-          where: { name: "2026/2027" },
-          update: { isActive: true },
-          create: {
-            name: "2026/2027",
-            startDate: new Date("2026-07-13"),
-            endDate: new Date("2027-06-25"),
-            isActive: true,
-          },
-        });
-      }
-
-      const major = await tx.major.upsert({
-        where: { code: majorCode },
-        update: {},
-        create: {
-          code: majorCode,
-          name: majorName,
-        },
-      });
-
-      const classRecord = await tx.class.upsert({
-        where: {
-          name_academicYearId: {
-            name: className,
-            academicYearId: academicYear.id,
-          },
-        },
-        update: {
-          majorId: major.id,
-          gradeLevel,
-        },
-        create: {
-          name: className,
-          gradeLevel,
-          majorId: major.id,
-          academicYearId: academicYear.id,
-        },
-      });
+      const { major, classRecord, className } = await ensureClassRecord(
+        tx,
+        grade,
+        majorCode
+      );
 
       const username = `siswa_${nisn}`;
       const email = `${nisn}@siswa.edutest.sch.id`;
@@ -137,22 +86,22 @@ export async function POST(request: Request) {
         },
       });
 
-      return user;
+      return { user, className };
     });
 
     return NextResponse.json(
       {
         success: true,
-        message: `Siswa ${created.fullName} berhasil ditambahkan ke kelas ${className}.`,
+        message: `Siswa ${created.user.fullName} berhasil ditambahkan ke kelas ${created.className}.`,
         student: {
-          id: created.student?.id ?? created.id,
-          fullName: created.fullName,
+          id: created.user.student?.id ?? created.user.id,
+          fullName: created.user.fullName,
           nisn,
           seatNumber,
-          className,
+          className: created.className,
         },
       },
-      { status: 201 }
+      { status: 201, headers: { "Cache-Control": "no-store, private" } }
     );
   } catch (error) {
     if (
@@ -188,4 +137,3 @@ export async function POST(request: Request) {
     );
   }
 }
-

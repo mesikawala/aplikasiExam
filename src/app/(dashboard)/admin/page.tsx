@@ -15,12 +15,7 @@ async function AdminContent() {
 
   const data = await getAdminDashboardData();
 
-  return (
-    <AdminOverview
-      stats={data.stats}
-      records={data.records}
-    />
-  );
+  return <AdminOverview stats={data.stats} records={data.records} />;
 }
 
 export default function AdminDashboardPage() {

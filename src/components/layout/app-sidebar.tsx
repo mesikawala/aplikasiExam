@@ -101,9 +101,9 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
 
       <div className="flex-1 overflow-y-auto px-3 py-4">
         <p className="mb-2 px-3 text-xs font-medium text-slate-500">
-          Navigasi
+          Menu
         </p>
-        <nav className="space-y-1" aria-label="Navigasi dashboard">
+        <nav className="space-y-1" aria-label="Menu dashboard">
           {visibleItems.map((item) => {
             const Icon = NAV_ICON_MAP[item.icon];
             const isActive = item.status === "active" && pathname === item.href;
@@ -160,9 +160,15 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
           <p className="truncate text-xs font-semibold text-slate-900">
             {user.fullName}
           </p>
-          <p className="mt-0.5 truncate text-[11px] text-slate-500">
-            {user.identifierLabel}: {user.identifierValue}
-          </p>
+          {user.role === "ADMIN" ? (
+            <p className="mt-0.5 truncate text-[11px] font-medium text-emerald-700">
+              Admin
+            </p>
+          ) : (
+            <p className="mt-0.5 truncate text-[11px] text-slate-500">
+              {user.identifierLabel}: {user.identifierValue}
+            </p>
+          )}
           {user.classLabel && (
             <Badge variant="secondary" className="mt-2 text-[10px]">
               Kelas {user.classLabel}

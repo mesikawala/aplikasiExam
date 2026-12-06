@@ -5,44 +5,109 @@ import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import type { AuthResult, SessionUser, UserRole } from "@/types/auth";
 
 /**
- * Authenticates a user by email or username and password.
- * Automatically queries Supabase PostgreSQL via Prisma when DATABASE_URL is configured,
- * and falls back to Phase 1 demo accounts when DATABASE_URL is still a placeholder.
+ * Authenticates Admin/Teacher (Nama + Token) or Student (Nama + NISN + Token Kelas).
  */
 export async function authenticateUser(
   identifier: string,
-  password: string
+  password: string,
+  nisn?: string
 ): Promise<AuthResult> {
-  const normalized = identifier.trim().toLowerCase();
+  const normalizedName = identifier.trim().toLowerCase();
+  const normalizedNisn = nisn?.trim() ?? "";
 
   if (isDatabaseConfigured()) {
     try {
-      const dbUser = await prisma.user.findFirst({
+      // Jalur Login Siswa: wajib menggunakan Nama + NISN unik + Token Kelas aktif
+      if (normalizedNisn.length > 0) {
+        const student = await prisma.student.findUnique({
+          where: { nisn: normalizedNisn },
+          include: {
+            user: true,
+            class: true,
+          },
+        });
+
+        if (
+          !student ||
+          !student.user.isActive ||
+          student.user.fullName.trim().toLowerCase() !== normalizedName
+        ) {
+          return {
+            success: false,
+            message: "Nama, NISN, atau token kelas tidak sesuai.",
+          };
+        }
+
+        const classTokenHash = student.class.examTokenHash;
+        const classTokenExpiresAt = student.class.examTokenExpiresAt;
+        if (
+          !classTokenHash ||
+          !classTokenExpiresAt ||
+          classTokenExpiresAt.getTime() <= Date.now()
+        ) {
+          return {
+            success: false,
+            message:
+              "Token kelas belum dibuat atau sudah kedaluwarsa. Minta token terbaru kepada pengawas.",
+          };
+        }
+
+        const isTokenValid = await verifyPassword(
+          password.trim().toUpperCase(),
+          classTokenHash
+        );
+        if (!isTokenValid) {
+          return {
+            success: false,
+            message: "Nama, NISN, atau token kelas tidak sesuai.",
+          };
+        }
+
+        const sessionUser: SessionUser = {
+          id: student.user.id,
+          email: student.user.email,
+          username: student.user.username,
+          fullName: student.user.fullName,
+          role: "STUDENT",
+          identifierLabel: "NISN",
+          identifierValue: student.nisn ?? student.nis,
+          classLabel: student.class.name,
+        };
+
+        return {
+          success: true,
+          message: "Login berhasil.",
+          user: sessionUser,
+          redirectTo: ROLE_HOME_PATH.STUDENT,
+        };
+      }
+
+      // Jalur Login Admin / Guru: Nama / Username / Email + Token akun
+      const staffUser = await prisma.user.findFirst({
         where: {
           isActive: true,
+          role: { in: ["ADMIN", "TEACHER"] },
           OR: [
-            { fullName: { equals: normalized, mode: "insensitive" } },
-            { email: { equals: normalized, mode: "insensitive" } },
-            { username: { equals: normalized, mode: "insensitive" } },
+            { fullName: { equals: normalizedName, mode: "insensitive" } },
+            { email: { equals: normalizedName, mode: "insensitive" } },
+            { username: { equals: normalizedName, mode: "insensitive" } },
           ],
         },
         include: {
           admin: true,
           teacher: true,
-          student: {
-            include: { class: true },
-          },
         },
       });
 
-      if (!dbUser) {
+      if (!staffUser) {
         return {
           success: false,
-          message: "Nama atau token tidak sesuai.",
+          message:
+            "Akun tidak ditemukan. Jika Anda siswa, pastikan kolom NISN ikut diisi.",
         };
       }
 
-      const valid = await verifyPassword(password, dbUser.passwordHash);
+      const valid = await verifyPassword(password, staffUser.passwordHash);
       if (!valid) {
         return {
           success: false,
@@ -50,32 +115,26 @@ export async function authenticateUser(
         };
       }
 
-      const role = dbUser.role as UserRole;
+      const role = staffUser.role as UserRole;
       let identifierLabel = "Akun";
-      let identifierValue = dbUser.username;
-      let classLabel: string | undefined;
+      let identifierValue = staffUser.username;
 
-      if (role === "ADMIN" && dbUser.admin) {
+      if (role === "ADMIN" && staffUser.admin) {
         identifierLabel = "Jabatan";
-        identifierValue = dbUser.admin.position;
-      } else if (role === "TEACHER" && dbUser.teacher) {
+        identifierValue = staffUser.admin.position;
+      } else if (role === "TEACHER" && staffUser.teacher) {
         identifierLabel = "NIP";
-        identifierValue = dbUser.teacher.nip;
-      } else if (role === "STUDENT" && dbUser.student) {
-        identifierLabel = "NIS";
-        identifierValue = dbUser.student.nis;
-        classLabel = dbUser.student.class?.name;
+        identifierValue = staffUser.teacher.nip;
       }
 
       const sessionUser: SessionUser = {
-        id: dbUser.id,
-        email: dbUser.email,
-        username: dbUser.username,
-        fullName: dbUser.fullName,
+        id: staffUser.id,
+        email: staffUser.email,
+        username: staffUser.username,
+        fullName: staffUser.fullName,
         role,
         identifierLabel,
         identifierValue,
-        classLabel,
       };
 
       return {
@@ -94,11 +153,20 @@ export async function authenticateUser(
     }
   }
 
+  // Mode Fallback Demo (hanya aktif saat DATABASE_URL belum dikonfigurasi)
+  if (normalizedNisn.length > 0) {
+    return {
+      success: false,
+      message:
+        "Login siswa membutuhkan database Supabase aktif dan token kelas dari Admin.",
+    };
+  }
+
   const demoMatch = DEMO_ACCOUNTS.find(
     (entry) =>
-      entry.user.fullName.toLowerCase() === normalized ||
-      entry.user.email.toLowerCase() === normalized ||
-      entry.user.username.toLowerCase() === normalized
+      entry.user.fullName.toLowerCase() === normalizedName ||
+      entry.user.email.toLowerCase() === normalizedName ||
+      entry.user.username.toLowerCase() === normalizedName
   );
 
   if (!demoMatch) {

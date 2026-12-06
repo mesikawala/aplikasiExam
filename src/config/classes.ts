@@ -1,3 +1,14 @@
+export const GRADE_TO_LEVEL: Record<"X" | "XI" | "XII", number> = {
+  X: 10,
+  XI: 11,
+  XII: 12,
+};
+
+export const MAJOR_NAMES: Record<"RPL" | "AKL", string> = {
+  RPL: "Rekayasa Perangkat Lunak",
+  AKL: "Akuntansi & Keuangan Lembaga",
+};
+
 export const ADMIN_CLASS_GROUPS = [
   {
     grade: "X",
@@ -51,4 +62,3 @@ export function matchesClassGroup(
 
   return grade === group.grade && matchesMajor;
 }
-

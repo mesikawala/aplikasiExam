@@ -1,4 +1,4 @@
-const STATIC_CACHE = "edutest-static-v1";
+const STATIC_CACHE = "edutest-static-v2";
 const STATIC_PATH_PREFIX = "/_next/static/";
 
 self.addEventListener("activate", (event) => {

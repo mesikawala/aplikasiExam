@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { AddStudentDialog } from "@/components/dashboard/add-student-dialog";
+import { RandomTokenDialog } from "@/components/dashboard/random-token-dialog";
 import { StatCard } from "@/components/dashboard/stat-card";
 import {
   Card,
@@ -57,15 +58,31 @@ export function AdminOverview({ stats, records }: AdminOverviewProps) {
     [records]
   );
 
-  const dashboardStats = stats.map((stat) =>
-    stat.id === "total-classes"
-      ? {
+  const dashboardStats = stats.flatMap((stat) => {
+    if (stat.id === "total-teachers") return [];
+
+    if (stat.id === "total-classes") {
+      const majorCount = new Set(ADMIN_CLASS_GROUPS.map((group) => group.code)).size;
+
+      return [
+        {
           ...stat,
-          value: "6 / 2",
-          helper: "3 tingkat · RPL dan AKL",
-        }
-      : stat
-  );
+          label: "Total Kelas",
+          value: String(ADMIN_CLASS_GROUPS.length),
+          helper: "Tingkat X, XI, dan XII",
+        },
+        {
+          id: "total-majors",
+          label: "Total Jurusan",
+          value: String(majorCount),
+          helper: "RPL dan AKL",
+          iconName: "book-open" as const,
+        },
+      ];
+    }
+
+    return [stat];
+  });
 
   return (
     <div className="space-y-8">
@@ -84,6 +101,7 @@ export function AdminOverview({ stats, records }: AdminOverviewProps) {
 
         <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
           <AddStudentDialog />
+          <RandomTokenDialog />
         </div>
       </div>
 
@@ -146,12 +164,6 @@ export function AdminOverview({ stats, records }: AdminOverviewProps) {
                     {item.homeroomLabel}
                   </span>
                 </div>
-
-                {item.matchingRecords.length === 0 && (
-                  <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                    Belum ada data kelas
-                  </p>
-                )}
               </div>
             </Card>
           ))}
