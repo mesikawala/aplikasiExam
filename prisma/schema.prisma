@@ -18,16 +18,6 @@ enum Role {
   STUDENT
 }
 
-enum SemesterType {
-  ODD
-  EVEN
-}
-
-enum ExamType {
-  DAILY
-  SEMESTER
-}
-
 enum ExamStatus {
   DRAFT
   PUBLISHED
@@ -83,14 +73,18 @@ model Admin {
 
 model Teacher {
   id        String   @id @default(cuid())
-  userId    String   @unique
-  nip       String   @unique
+  userId    String?  @unique
+  fullName  String?
+  nuptk     String?  @unique
+  // Legacy NIP is retained for old linked accounts and is not exposed in the UI.
+  nip       String?  @unique
+  loginTokenEncrypted String?
   phone     String?
   bio       String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user             User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
   subjects         TeacherSubject[]
   homeroomClasses  Class[]          @relation("HomeroomTeacher")
   examinations     Examination[]
@@ -143,24 +137,8 @@ model AcademicYear {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  semesters    Semester[]
   classes      Class[]
   examinations Examination[]
-}
-
-model Semester {
-  id             String       @id @default(cuid())
-  academicYearId String
-  type           SemesterType
-  name           String       // e.g. "Semester Ganjil 2026/2027"
-  isActive       Boolean      @default(false)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-
-  academicYear AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
-  examinations Examination[]
-
-  @@unique([academicYearId, type])
 }
 
 model Class {
@@ -222,13 +200,11 @@ model Examination {
   id              String     @id @default(cuid())
   title           String
   description     String?
-  type            ExamType   @default(DAILY)
   status          ExamStatus @default(DRAFT)
   subjectId       String
   teacherId       String
   classId         String?
   academicYearId  String
-  semesterId      String
   durationMinutes Int        @default(60)
   passingScore    Float      @default(75)
   startAt         DateTime
@@ -242,7 +218,6 @@ model Examination {
   teacher      Teacher       @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   class        Class?        @relation(fields: [classId], references: [id], onDelete: SetNull)
   academicYear AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
-  semester     Semester      @relation(fields: [semesterId], references: [id], onDelete: Restrict)
   questions    Question[]
   attempts     ExamAttempt[]
   results      Result[]

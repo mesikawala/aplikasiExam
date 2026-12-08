@@ -148,7 +148,7 @@ export function StudentOverview({ user, stats, exams }: StudentOverviewProps) {
                 <span className="text-xs">Rata-rata nilai</span>
               </div>
               <p className="mt-2 text-2xl font-semibold tabular-nums text-slate-950">
-                {averageScore}
+                {averageScore}{averageScore !== "-" ? <span className="text-sm font-medium text-slate-500"> / 100</span> : null}
               </p>
             </div>
             <p className="col-span-2 border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
@@ -283,7 +283,9 @@ export function StudentOverview({ user, stats, exams }: StudentOverviewProps) {
                         </Badge>
                       </TableCell>
                       <TableCell className="font-medium tabular-nums text-slate-800">
-                        {exam.publishedScore ?? "—"}
+                        {exam.publishedScore !== null
+                          ? `${Math.round(exam.publishedScore)} / 100`
+                          : "—"}
                       </TableCell>
                       <TableCell className="min-w-36 text-right">
                         <UpcomingActionButton

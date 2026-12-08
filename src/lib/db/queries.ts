@@ -1,22 +1,209 @@
 import { connection } from "next/server";
 import { ADMIN_CLASS_GROUPS, matchesClassGroup } from "@/config/classes";
+import { CURRENT_SEMESTER_LABEL } from "@/config/academic-period";
 import {
   ADMIN_ACADEMIC_RECORDS,
   ADMIN_STATS,
   STUDENT_EXAMS,
   STUDENT_STATS,
-  TEACHER_EXAMS,
-  TEACHER_STATS,
 } from "@/data/mock-data";
 import { decryptSecretText } from "@/lib/auth/crypto";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import type {
   AdminAcademicRecord,
+  AdminExamListData,
+  AdminExamListItem,
   AdminClassStudentGroup,
   DashboardStatItem,
   StudentExamScheduleItem,
   TeacherExamSummary,
 } from "@/types/academic";
+
+const ADMIN_EXAM_PAGE_SIZE = 10;
+
+const ADMIN_EXAM_DEMO_ITEMS: AdminExamListItem[] = [
+  {
+    id: "demo-matematika",
+    title: "Ujian Harian Matematika",
+    subjectName: "Matematika",
+    className: "X RPL",
+    scheduleLabel: "Belum dijadwalkan",
+    durationMinutes: 60,
+    questionCount: 0,
+    status: "DRAFT",
+  },
+  {
+    id: "demo-bahasa-indonesia",
+    title: "Ujian Harian Bahasa Indonesia",
+    subjectName: "Bahasa Indonesia",
+    className: "X AKL",
+    scheduleLabel: "Belum dijadwalkan",
+    durationMinutes: 60,
+    questionCount: 0,
+    status: "DRAFT",
+  },
+  {
+    id: "demo-bahasa-inggris",
+    title: "Ujian Harian Bahasa Inggris",
+    subjectName: "Bahasa Inggris",
+    className: "XI RPL",
+    scheduleLabel: "Belum dijadwalkan",
+    durationMinutes: 60,
+    questionCount: 0,
+    status: "DRAFT",
+  },
+  {
+    id: "demo-produktif-rpl",
+    title: "Ujian Produktif RPL",
+    subjectName: "Pemrograman Perangkat Bergerak",
+    className: "XII RPL",
+    scheduleLabel: "Belum dijadwalkan",
+    durationMinutes: 90,
+    questionCount: 0,
+    status: "DRAFT",
+  },
+  {
+    id: "demo-dasar-akuntansi",
+    title: "Ujian Dasar Akuntansi",
+    subjectName: "Dasar-Dasar Akuntansi",
+    className: "XII AKL",
+    scheduleLabel: "Belum dijadwalkan",
+    durationMinutes: 90,
+    questionCount: 0,
+    status: "DRAFT",
+  },
+];
+
+function getAdminExamDemoData(page: number): AdminExamListData {
+  const pageCount = Math.max(1, Math.ceil(ADMIN_EXAM_DEMO_ITEMS.length / ADMIN_EXAM_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const startIndex = (safePage - 1) * ADMIN_EXAM_PAGE_SIZE;
+
+  return {
+    items: ADMIN_EXAM_DEMO_ITEMS.slice(startIndex, startIndex + ADMIN_EXAM_PAGE_SIZE),
+    totalCount: ADMIN_EXAM_DEMO_ITEMS.length,
+    page: safePage,
+    pageCount,
+    source: "demo",
+  };
+}
+
+export async function getAdminExamList(page = 1): Promise<AdminExamListData> {
+  await connection();
+
+  const safePage = Math.max(1, Math.floor(page) || 1);
+
+  if (!isDatabaseConfigured()) {
+    return getAdminExamDemoData(safePage);
+  }
+
+  try {
+    const activeExamFilter = { status: { not: "ARCHIVED" as const } };
+    const totalCount = await prisma.examination.count({ where: activeExamFilter });
+    const pageCount = Math.max(1, Math.ceil(totalCount / ADMIN_EXAM_PAGE_SIZE));
+    const currentPage = Math.min(safePage, pageCount);
+    const examinations = await prisma.examination.findMany({
+      where: activeExamFilter,
+      skip: (currentPage - 1) * ADMIN_EXAM_PAGE_SIZE,
+      take: ADMIN_EXAM_PAGE_SIZE,
+      include: {
+        subject: true,
+        class: true,
+        _count: { select: { questions: true } },
+      },
+      orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
+    });
+
+    return {
+      items: examinations.map((exam) => ({
+        id: exam.id,
+        title: exam.title,
+        subjectName: exam.subject.name,
+        className: exam.class?.name ?? "Semua kelas",
+        scheduleLabel: formatExamSchedule(exam.startAt),
+        durationMinutes: exam.durationMinutes,
+        questionCount: exam._count.questions,
+        status: exam.status,
+        endAt: exam.endAt.toISOString(),
+      })),
+      totalCount,
+      page: currentPage,
+      pageCount,
+      source: "supabase",
+    };
+  } catch (error) {
+    console.error("[Queries] Gagal memuat daftar ujian admin:", error);
+    return {
+      items: [],
+      totalCount: 0,
+      page: 1,
+      pageCount: 1,
+      source: "error",
+    };
+  }
+}
+
+export async function getTeacherExamList(
+  userId: string,
+  page = 1
+): Promise<AdminExamListData> {
+  await connection();
+
+  if (!isDatabaseConfigured()) {
+    return { items: [], totalCount: 0, page: 1, pageCount: 1, source: "error" };
+  }
+
+  try {
+    const teacher = await prisma.teacher.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!teacher) {
+      return { items: [], totalCount: 0, page: 1, pageCount: 1, source: "error" };
+    }
+
+    const safePage = Math.max(1, Math.floor(page) || 1);
+    const where = {
+      teacherId: teacher.id,
+      status: { not: "ARCHIVED" as const },
+    };
+    const totalCount = await prisma.examination.count({ where });
+    const pageCount = Math.max(1, Math.ceil(totalCount / ADMIN_EXAM_PAGE_SIZE));
+    const currentPage = Math.min(safePage, pageCount);
+    const examinations = await prisma.examination.findMany({
+      where,
+      skip: (currentPage - 1) * ADMIN_EXAM_PAGE_SIZE,
+      take: ADMIN_EXAM_PAGE_SIZE,
+      include: {
+        subject: true,
+        class: true,
+        _count: { select: { questions: true } },
+      },
+      orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
+    });
+
+    return {
+      items: examinations.map((exam) => ({
+        id: exam.id,
+        title: exam.title,
+        subjectName: exam.subject.name,
+        className: exam.class?.name ?? "Semua kelas",
+        scheduleLabel: formatExamSchedule(exam.startAt),
+        durationMinutes: exam.durationMinutes,
+        questionCount: exam._count.questions,
+        status: exam.status,
+        endAt: exam.endAt.toISOString(),
+      })),
+      totalCount,
+      page: currentPage,
+      pageCount,
+      source: "supabase",
+    };
+  } catch (error) {
+    console.error("[Queries] Gagal memuat daftar ujian guru:", error);
+    return { items: [], totalCount: 0, page: 1, pageCount: 1, source: "error" };
+  }
+}
 
 export interface AdminDashboardData {
   stats: DashboardStatItem[];
@@ -27,7 +214,12 @@ export interface AdminDashboardData {
 export interface TeacherDashboardData {
   stats: DashboardStatItem[];
   exams: TeacherExamSummary[];
-  source: "supabase" | "demo";
+  profile: {
+    nuptk: string | null;
+    subjectNames: string[];
+    homeroomClassNames: string[];
+  } | null;
+  source: "supabase" | "error";
 }
 
 export interface StudentDashboardData {
@@ -85,15 +277,12 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
           },
           orderBy: [{ gradeLevel: "desc" }, { name: "asc" }],
         }),
-        prisma.academicYear.findFirst({
-          where: { isActive: true },
-          include: { semesters: { where: { isActive: true } } },
-        }),
+        prisma.academicYear.findFirst({ where: { isActive: true } }),
       ]);
 
-    const activeSemesterLabel =
-      activeYear?.semesters[0]?.name ??
-      (activeYear ? `Tahun Ajaran ${activeYear.name}` : "Belum ada periode aktif");
+    const activeSemesterLabel = activeYear
+      ? `${CURRENT_SEMESTER_LABEL} ${activeYear.name}`
+      : CURRENT_SEMESTER_LABEL;
 
     const stats: DashboardStatItem[] = [
       {
@@ -130,7 +319,10 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
       id: cls.id,
       className: cls.name,
       major: cls.major?.name ?? "Umum",
-      homeroomTeacher: cls.homeroomTeacher?.user.fullName ?? "Belum ditentukan",
+      homeroomTeacher:
+        cls.homeroomTeacher?.fullName ??
+        cls.homeroomTeacher?.user?.fullName ??
+        "Belum ditentukan",
       studentCount: cls._count.students,
       activeExams: cls._count.examinations,
       academicYear: cls.academicYear.name,
@@ -154,65 +346,56 @@ export async function getTeacherDashboardData(
 
   if (!isDatabaseConfigured()) {
     return {
-      stats: TEACHER_STATS,
-      exams: TEACHER_EXAMS,
-      source: "demo",
+      stats: [],
+      exams: [],
+      profile: null,
+      source: "error",
     };
   }
 
   try {
-    const teacher = await prisma.teacher.findUnique({
-      where: { userId },
-      include: {
-        subjects: { include: { subject: true } },
-        examinations: {
-          include: {
-            subject: true,
-            class: true,
-            _count: { select: { questions: true } },
+    // Start independent dashboard reads together to avoid serial database round trips.
+    const [teacher, totalQuestions, pendingResults] = await Promise.all([
+      prisma.teacher.findUnique({
+        where: { userId },
+        select: {
+          id: true,
+          nuptk: true,
+          subjects: { select: { subject: { select: { name: true } } } },
+          homeroomClasses: { select: { name: true } },
+          examinations: {
+            where: { status: { not: "ARCHIVED" } },
+            select: {
+              id: true,
+              title: true,
+              status: true,
+              startAt: true,
+              endAt: true,
+              durationMinutes: true,
+              subject: { select: { name: true } },
+              class: { select: { name: true } },
+              _count: { select: { questions: true } },
+            },
+            orderBy: { startAt: "asc" },
           },
-          orderBy: { startAt: "asc" },
         },
-      },
-    });
+      }),
+      prisma.question.count({ where: { examination: { teacher: { userId } } } }),
+      prisma.result.count({
+        where: { examination: { teacher: { userId } }, isPublished: false },
+      }),
+    ]);
 
     if (!teacher) {
       return {
-        stats: TEACHER_STATS,
-        exams: TEACHER_EXAMS,
-        source: "demo",
+        stats: [],
+        exams: [],
+        profile: null,
+        source: "error",
       };
     }
 
-    const [totalQuestions, mcQuestions, essayQuestions, pendingEssays] =
-      await Promise.all([
-        prisma.question.count({
-          where: { examination: { teacherId: teacher.id } },
-        }),
-        prisma.question.count({
-          where: {
-            examination: { teacherId: teacher.id },
-            type: "MULTIPLE_CHOICE",
-          },
-        }),
-        prisma.question.count({
-          where: {
-            examination: { teacherId: teacher.id },
-            type: "ESSAY",
-          },
-        }),
-        prisma.studentAnswer.count({
-          where: {
-            question: {
-              examination: { teacherId: teacher.id },
-              type: "ESSAY",
-            },
-            gradedByTeacher: false,
-          },
-        }),
-      ]);
-
-    const subjectNames = teacher.subjects.map((s) => s.subject.name);
+    const subjectNames = teacher.subjects.map((assignment) => assignment.subject.name);
     const publishedCount = teacher.examinations.filter(
       (e) => e.status === "PUBLISHED"
     ).length;
@@ -230,9 +413,9 @@ export async function getTeacherDashboardData(
       },
       {
         id: "teacher-questions",
-        label: "Koleksi Soal Tersimpan",
+        label: "Soal dalam Ujian",
         value: String(totalQuestions),
-        helper: `${mcQuestions} Pilihan Ganda · ${essayQuestions} Essay`,
+        helper: "Soal pada semua ujian yang Anda buat",
         iconName: "file-text",
       },
       {
@@ -244,9 +427,9 @@ export async function getTeacherDashboardData(
       },
       {
         id: "teacher-pending-review",
-        label: "Menunggu Koreksi Essay",
-        value: String(pendingEssays),
-        helper: "Lembar jawaban siswa terbaru",
+        label: "Hasil Belum Diumumkan",
+        value: String(pendingResults),
+        helper: "Nilai menunggu pemeriksaan dan publikasi",
         iconName: "check-circle",
       },
     ];
@@ -256,20 +439,30 @@ export async function getTeacherDashboardData(
       title: exam.title,
       subjectName: exam.subject.name,
       className: exam.class?.name ?? "Semua Kelas",
-      type: exam.type,
       questionCount: exam._count.questions,
       durationMinutes: exam.durationMinutes,
       scheduleLabel: formatExamSchedule(exam.startAt),
+      endAt: exam.endAt.toISOString(),
       status: exam.status,
     }));
 
-    return { stats, exams, source: "supabase" };
+    return {
+      stats,
+      exams,
+      profile: {
+        nuptk: teacher.nuptk,
+        subjectNames,
+        homeroomClassNames: teacher.homeroomClasses.map((cls) => cls.name),
+      },
+      source: "supabase",
+    };
   } catch (error) {
     console.error("[Queries] Gagal memuat dashboard guru dari Supabase:", error);
     return {
-      stats: TEACHER_STATS,
-      exams: TEACHER_EXAMS,
-      source: "demo",
+      stats: [],
+      exams: [],
+      profile: null,
+      source: "error",
     };
   }
 }
@@ -290,11 +483,11 @@ export async function getStudentDashboardData(
   try {
     const student = await prisma.student.findUnique({
       where: { userId },
-      include: {
-        class: true,
-        examAttempts: {
-          include: { result: true },
-        },
+      select: {
+        id: true,
+        classId: true,
+        majorId: true,
+        class: { select: { id: true, name: true, gradeLevel: true, majorId: true } },
       },
     });
 
@@ -306,24 +499,55 @@ export async function getStudentDashboardData(
       };
     }
 
-    const [examinations, subjectCount] = await Promise.all([
+    const [examinations, subjectCount, attempts] = await Promise.all([
       prisma.examination.findMany({
         where: {
           status: "PUBLISHED",
-          OR: [{ classId: student.classId }, { classId: null }],
+          OR: [
+            { classId: student.classId },
+            { classId: null },
+            ...(student.class.majorId ?? student.majorId
+              ? [{
+                  class: {
+                    is: {
+                      gradeLevel: student.class.gradeLevel,
+                      majorId: student.class.majorId ?? student.majorId,
+                    },
+                  },
+                }]
+              : []),
+          ],
         },
-        include: {
-          subject: true,
-          teacher: { include: { user: true } },
+        select: {
+          id: true,
+          title: true,
+          startAt: true,
+          endAt: true,
+          durationMinutes: true,
+          subject: { select: { name: true } },
+          teacher: {
+            select: {
+              fullName: true,
+              user: { select: { fullName: true } },
+            },
+          },
         },
         orderBy: { startAt: "asc" },
       }),
       prisma.subject.count({ where: { isActive: true } }),
+      prisma.examAttempt.findMany({
+        where: { studentId: student.id, examination: { status: "PUBLISHED" } },
+        select: {
+          examinationId: true,
+          status: true,
+          result: { select: { isPublished: true, percentage: true } },
+        },
+      }),
     ]);
 
     const now = new Date();
     const attemptByExamId = new Map(
-      student.examAttempts.map((attempt) => [attempt.examinationId, attempt])
+      attempts.map((attempt) => [attempt.examinationId, attempt])
     );
 
     const exams: StudentExamScheduleItem[] = examinations.map((exam) => {
@@ -331,25 +555,33 @@ export async function getStudentDashboardData(
       const isFinished =
         attempt?.status === "SUBMITTED" || attempt?.status === "GRADED";
       const isAvailable =
-        !isFinished && now >= exam.startAt && now <= exam.endAt;
+        !isFinished &&
+        (attempt?.status === "IN_PROGRESS" ||
+          (now >= exam.startAt && now < exam.endAt));
+      const isExpired =
+        !isFinished &&
+        attempt?.status !== "IN_PROGRESS" &&
+        now > exam.endAt;
 
       const state: StudentExamScheduleItem["state"] = isFinished
         ? "Selesai"
         : isAvailable
           ? "Tersedia"
-          : "Terjadwal";
+          : isExpired
+            ? "Terlewat"
+            : "Terjadwal";
 
       const publishedScore =
         attempt?.result && attempt.result.isPublished
-          ? Math.round(attempt.result.totalScore * 10) / 10
+          ? Math.round(attempt.result.percentage * 10) / 10
           : null;
 
       return {
         id: exam.id,
         title: exam.title,
         subjectName: exam.subject.name,
-        teacherName: exam.teacher.user.fullName,
-        type: exam.type,
+        teacherName:
+          exam.teacher.fullName ?? exam.teacher.user?.fullName ?? "Guru",
         durationMinutes: exam.durationMinutes,
         scheduleLabel: formatExamSchedule(exam.startAt, isFinished),
         state,
@@ -440,21 +672,25 @@ export async function getAdminStudentsByClass(): Promise<
   try {
     const [students, classes] = await Promise.all([
       prisma.student.findMany({
-        include: {
-          user: true,
-          class: {
-            include: { major: true },
-          },
-          major: true,
+        select: {
+          id: true,
+          nisn: true,
+          nis: true,
+          seatNumber: true,
+          class: { select: { name: true, major: { select: { name: true } } } },
+          major: { select: { name: true } },
+          user: { select: { fullName: true, isActive: true } },
         },
         orderBy: {
           user: { fullName: "asc" },
         },
       }),
       prisma.class.findMany({
-        include: {
-          major: true,
-          academicYear: true,
+        select: {
+          name: true,
+          examTokenEncrypted: true,
+          examTokenExpiresAt: true,
+          major: { select: { name: true } },
         },
         orderBy: {
           updatedAt: "desc",
@@ -503,6 +739,8 @@ export async function getAdminStudentsByClass(): Promise<
           nisn: student.nisn ?? student.nis,
           seatNumber: student.seatNumber ?? "-",
           isActive: student.user.isActive,
+          grade: group.grade,
+          majorCode: group.code,
         })),
       };
     });

@@ -21,7 +21,13 @@ export function LoginForm() {
     e.preventDefault();
     setServerError(null);
 
-    const parsed = loginSchema.safeParse({ identifier, nisn, password });
+    const trimmedNisn = nisn.trim();
+    const accountType = trimmedNisn
+      ? password.trim()
+        ? "STUDENT"
+        : "TEACHER"
+      : "ADMIN";
+    const parsed = loginSchema.safeParse({ accountType, identifier, nisn, password });
     if (!parsed.success) {
       const nextErrors: {
         identifier?: string;
@@ -138,7 +144,7 @@ export function LoginForm() {
           id="nisn"
           name="nisn"
           type="text"
-          inputMode="numeric"
+          inputMode="text"
           autoComplete="off"
           placeholder="Masukkan NISN"
           value={nisn}

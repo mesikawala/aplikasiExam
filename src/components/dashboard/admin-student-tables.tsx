@@ -2,11 +2,29 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, KeyRound, Loader2, Search } from "lucide-react";
+import {
+  Check,
+  Copy,
+  KeyRound,
+  Loader2,
+  Pencil,
+  Search,
+  UserRoundCheck,
+  UserRoundX,
+} from "lucide-react";
 import { AddStudentDialog } from "@/components/dashboard/add-student-dialog";
+import { EditStudentDialog } from "@/components/dashboard/edit-student-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { AdminClassStudentGroup } from "@/types/academic";
 
@@ -39,6 +57,15 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
     groupId: string;
     message: string;
   } | null>(null);
+  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const [statusTarget, setStatusTarget] = useState<{
+    id: string;
+    fullName: string;
+    className: string;
+  } | null>(null);
+  const [updatingStudentId, setUpdatingStudentId] = useState<string | null>(null);
+  const [studentActionMessage, setStudentActionMessage] = useState<string | null>(null);
+  const [studentActionError, setStudentActionError] = useState<string | null>(null);
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -117,6 +144,41 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
     }
   };
 
+  const handleStudentStatus = async (
+    studentId: string,
+    fullName: string,
+    isActive: boolean
+  ) => {
+    setUpdatingStudentId(studentId);
+    setStudentActionError(null);
+    setStudentActionMessage(null);
+    try {
+      const response = await fetch(`/api/admin/students/${studentId}`, {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        setStudentActionError(result.message ?? "Status siswa gagal diperbarui.");
+        return false;
+      }
+      setStudentActionMessage(
+        isActive
+          ? `Akun ${fullName} diaktifkan kembali.`
+          : `Akun ${fullName} dinonaktifkan. Riwayat ujian tetap tersimpan.`
+      );
+      router.refresh();
+      return true;
+    } catch {
+      setStudentActionError("Koneksi bermasalah. Coba kembali.");
+      return false;
+    } finally {
+      setUpdatingStudentId(null);
+    }
+  };
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -146,6 +208,18 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
       </div>
 
       <div className="space-y-8">
+        {(studentActionMessage || studentActionError) && (
+          <div
+            role={studentActionError ? "alert" : "status"}
+            className={`rounded-lg border px-4 py-3 text-sm ${
+              studentActionError
+                ? "border-red-200 bg-red-50 text-red-700"
+                : "border-emerald-200 bg-emerald-50 text-emerald-800"
+            }`}
+          >
+            {studentActionError ?? studentActionMessage}
+          </div>
+        )}
         {filteredGroups.map((group) => {
           const expiryLabel = formatExpiryTime(group.tokenExpiresAt);
           const isGenerating = generatingGroupId === group.id;
@@ -246,44 +320,87 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {group.students.map((student) => (
-                    <Card
-                      key={student.id}
-                      className="border-slate-200 bg-white shadow-none transition-colors hover:border-slate-400"
-                    >
-                      <div className="flex flex-col justify-between gap-4 p-5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-xs text-slate-500">Nama</p>
-                            <p className="mt-1 truncate text-base font-semibold text-slate-900">
-                              {student.fullName}
-                            </p>
+                    <div key={student.id} className="space-y-3">
+                      <Card className="border-slate-200 bg-white shadow-none transition-colors hover:border-slate-400">
+                        <div className="flex flex-col justify-between gap-4 p-5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-xs text-slate-500">Nama</p>
+                              <p className="mt-1 truncate text-base font-semibold text-slate-900">
+                                {student.fullName}
+                              </p>
+                            </div>
+                            <Badge
+                              variant={student.isActive ? "success" : "muted"}
+                              className="shrink-0"
+                            >
+                              {student.isActive ? "Aktif" : "Tidak Aktif"}
+                            </Badge>
                           </div>
-                          <Badge
-                            variant={student.isActive ? "success" : "muted"}
-                            className="shrink-0"
-                          >
-                            {student.isActive ? "Aktif" : "Tidak Aktif"}
-                          </Badge>
-                        </div>
 
-                        <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
-                          <div>
-                            <p className="text-xs text-slate-500">
-                              Nomor Bangku
-                            </p>
-                            <p className="mt-0.5 font-mono text-xs font-medium text-slate-800">
-                              {student.seatNumber}
-                            </p>
+                          <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+                            <div>
+                              <p className="text-xs text-slate-500">Nomor Bangku</p>
+                              <p className="mt-0.5 font-mono text-xs font-medium text-slate-800">
+                                {student.seatNumber}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-slate-500">NISN</p>
+                              <p className="mt-0.5 font-mono text-xs font-medium text-slate-800">
+                                {student.nisn}
+                              </p>
+                            </div>
                           </div>
-                          <div>
-                            <p className="text-xs text-slate-500">NISN</p>
-                            <p className="mt-0.5 font-mono text-xs font-medium text-slate-800">
-                              {student.nisn}
-                            </p>
+
+                          <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setStudentActionMessage(null);
+                                setStudentActionError(null);
+                                setEditingStudentId(student.id);
+                              }}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Edit
+                            </Button>
+                            {student.isActive ? (
+                              null
+                            ) : (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={updatingStudentId === student.id}
+                                onClick={() => void handleStudentStatus(student.id, student.fullName, true)}
+                              >
+                                {updatingStudentId === student.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <UserRoundCheck className="h-3.5 w-3.5" />
+                                )}
+                                Aktifkan
+                              </Button>
+                            )}
                           </div>
                         </div>
-                      </div>
-                    </Card>
+                      </Card>
+                      <EditStudentDialog
+                        student={{ ...student, className: group.className }}
+                        open={editingStudentId === student.id}
+                        onOpenChange={(open) => {
+                          if (!open) setEditingStudentId(null);
+                        }}
+                        onRequestDeactivate={() => setStatusTarget({
+                          id: student.id,
+                          fullName: student.fullName,
+                          className: group.className,
+                        })}
+                      />
+                    </div>
                   ))}
                 </div>
               )}
@@ -291,6 +408,43 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
           );
         })}
       </div>
+
+      <Dialog
+        open={Boolean(statusTarget)}
+        onOpenChange={(open) => {
+          if (!open && !updatingStudentId) setStatusTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nonaktifkan akun siswa?</DialogTitle>
+            <DialogDescription>
+              {statusTarget?.fullName} dari kelas {statusTarget?.className} tidak bisa login setelah dinonaktifkan. Riwayat percobaan dan hasil ujiannya tetap tersimpan, dan akun bisa diaktifkan kembali kapan saja.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setStatusTarget(null)} disabled={Boolean(updatingStudentId)}>
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={!statusTarget || Boolean(updatingStudentId)}
+              onClick={async () => {
+                if (!statusTarget) return;
+                const succeeded = await handleStudentStatus(statusTarget.id, statusTarget.fullName, false);
+                if (succeeded) {
+                  setStatusTarget(null);
+                  setEditingStudentId(null);
+                }
+              }}
+            >
+              {updatingStudentId ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserRoundX className="h-4 w-4" />}
+              Nonaktifkan Siswa
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

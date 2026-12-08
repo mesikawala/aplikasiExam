@@ -1,0 +1,482 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock3, Loader2, Send } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+interface RoomQuestion {
+  id: string;
+  prompt: string;
+  options: Array<{ id: string; label: string; content: string }>;
+}
+
+interface RoomPayload {
+  success: true;
+  exam: {
+    id: string;
+    title: string;
+    subjectName: string;
+    teacherName: string;
+    durationMinutes: number;
+    questions: RoomQuestion[];
+  };
+  attempt: {
+    id: string;
+    status: "IN_PROGRESS" | "SUBMITTED" | "GRADED";
+    startedAt: string;
+    submittedAt: string | null;
+    deadlineAt: string;
+    remainingSeconds: number;
+    result: { totalScore: number; maxScore: number; percentage: number } | null;
+  };
+  answers: Array<{ questionId: string; selectedOptionId: string | null }>;
+}
+
+interface StudentExamRoomProps {
+  examId: string;
+}
+
+function formatTime(seconds: number) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  return [hours, minutes, rest].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+export function StudentExamRoom({ examId }: StudentExamRoomProps) {
+  const [room, setRoom] = useState<RoomPayload | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [timerTick, setTimerTick] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
+  const [message, setMessage] = useState<string | null>(null);
+  const [fatalError, setFatalError] = useState<string | null>(null);
+  const saveQueue = useRef(new Map<string, Promise<void>>());
+  const savedAnswers = useRef(new Map<string, string>());
+  const timerAnchor = useRef<{ seconds: number; performanceTime: number } | null>(null);
+  const answersRef = useRef(answers);
+  const submitLock = useRef(false);
+  const submitRef = useRef<(automatic: boolean) => Promise<void>>(async () => {});
+  answersRef.current = answers;
+
+  useEffect(() => {
+    let active = true;
+    async function openAttempt() {
+      setLoading(true);
+      setFatalError(null);
+      try {
+        const requestStartedAt = performance.now();
+        const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message ?? "Ruang ujian gagal dibuka.");
+        }
+        if (!active) return;
+        const payload = result as RoomPayload;
+        const requestElapsedSeconds = (performance.now() - requestStartedAt) / 1000;
+        payload.attempt.remainingSeconds = Math.max(
+          0,
+          payload.attempt.remainingSeconds - requestElapsedSeconds
+        );
+        const saved = Object.fromEntries(
+          payload.answers
+            .filter((answer) => answer.selectedOptionId)
+            .map((answer) => [answer.questionId, answer.selectedOptionId as string])
+        );
+        setRoom(payload);
+        setAnswers(saved);
+        answersRef.current = saved;
+        savedAnswers.current = new Map(Object.entries(saved));
+        timerAnchor.current = {
+          seconds: payload.attempt.remainingSeconds,
+          performanceTime: performance.now(),
+        };
+        setTimerTick(performance.now());
+        if (payload.attempt.status !== "IN_PROGRESS") {
+          setMessage("Jawaban ujian ini sudah dikumpulkan.");
+        }
+      } catch (error) {
+        if (active) {
+          setFatalError(error instanceof Error ? error.message : "Ruang ujian gagal dibuka.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void openAttempt();
+    return () => {
+      active = false;
+    };
+  }, [examId]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setTimerTick(performance.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const queueAnswerSave = useCallback(
+    (questionId: string, selectedOptionId: string) => {
+      setSaveState("saving");
+      setMessage(null);
+      const previous = saveQueue.current.get(questionId) ?? Promise.resolve();
+      let task: Promise<void>;
+      task = previous
+        .catch(() => undefined)
+        .then(async () => {
+          const latestOptionId = answersRef.current[questionId] ?? selectedOptionId;
+          const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
+            method: "PATCH",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "answer",
+              questionId,
+              selectedOptionId: latestOptionId,
+            }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.success) {
+            throw new Error(result.message ?? "Jawaban belum tersimpan.");
+          }
+          savedAnswers.current.set(questionId, latestOptionId);
+          setMessage(null);
+        })
+        .catch((error: unknown) => {
+          setSaveState("error");
+          setMessage(error instanceof Error ? error.message : "Jawaban belum tersimpan.");
+        })
+        .finally(() => {
+          if (saveQueue.current.get(questionId) === task) {
+            saveQueue.current.delete(questionId);
+          }
+          if (saveQueue.current.size === 0) {
+            const hasUnsavedAnswers = Object.entries(answersRef.current).some(
+              ([savedQuestionId, optionId]) =>
+                savedAnswers.current.get(savedQuestionId) !== optionId
+            );
+            setSaveState(hasUnsavedAnswers ? "error" : "saved");
+          }
+        });
+      saveQueue.current.set(questionId, task);
+    },
+    [examId]
+  );
+
+  const submitAttempt = useCallback(
+    async (automatic: boolean) => {
+      if (!room || room.attempt.status !== "IN_PROGRESS" || submitLock.current) return;
+      submitLock.current = true;
+      setSubmitting(true);
+      setMessage(automatic ? "Waktu habis. Mengumpulkan jawaban…" : null);
+
+      const pending = [...saveQueue.current.values()];
+      if (pending.length > 0) await Promise.all(pending);
+
+      const unsaved = Object.entries(answersRef.current).some(
+        ([questionId, optionId]) => savedAnswers.current.get(questionId) !== optionId
+      );
+      if (unsaved && !automatic) {
+        setMessage("Masih ada jawaban yang belum tersimpan. Periksa koneksi lalu coba kumpulkan lagi.");
+        setSubmitting(false);
+        submitLock.current = false;
+        return;
+      }
+
+      try {
+        const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "submit" }),
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message ?? "Jawaban gagal dikumpulkan.");
+        }
+        setRoom((current) =>
+          current
+            ? { ...current, attempt: { ...current.attempt, status: "GRADED" } }
+            : current
+        );
+        setShowSubmitConfirm(false);
+        setMessage(
+          unsaved
+            ? "Waktu habis. Jawaban yang sudah tersimpan telah dikumpulkan."
+            : "Jawaban berhasil dikumpulkan. Hasil menunggu diumumkan guru atau admin."
+        );
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Jawaban gagal dikumpulkan.");
+        submitLock.current = false;
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [examId, room]
+  );
+  submitRef.current = submitAttempt;
+
+  const remainingSeconds = room
+    ? Math.max(
+        0,
+        Math.ceil(
+          (timerAnchor.current?.seconds ?? room.attempt.remainingSeconds) -
+            (timerAnchor.current
+              ? (timerTick - timerAnchor.current.performanceTime) / 1000
+              : 0)
+        )
+      )
+    : 0;
+
+  useEffect(() => {
+    if (
+      room?.attempt.status === "IN_PROGRESS" &&
+      remainingSeconds === 0 &&
+      !submitLock.current
+    ) {
+      void submitRef.current(true);
+    }
+  }, [remainingSeconds, room?.attempt.status]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-72 items-center justify-center gap-2 text-sm text-slate-600">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        Membuka ruang ujian…
+      </div>
+    );
+  }
+
+  if (fatalError || !room) {
+    return (
+      <Card className="mx-auto max-w-xl">
+        <CardContent className="space-y-4 p-6">
+          <div className="flex items-start gap-3 text-red-700">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+            <p className="text-sm">{fatalError ?? "Ruang ujian tidak tersedia."}</p>
+          </div>
+          <Link href="/siswa/ujian" className="inline-flex items-center gap-2 text-sm font-medium text-[#174a78] hover:underline">
+            <ArrowLeft className="h-4 w-4" />
+            Kembali ke daftar ujian
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const isSubmitted = room.attempt.status !== "IN_PROGRESS";
+  if (isSubmitted) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-5">
+        <Card>
+          <CardHeader>
+            <Badge className="w-fit" variant="success"><Check className="mr-1 h-3.5 w-3.5" />Terkumpul</Badge>
+            <CardTitle>Jawaban sudah dikumpulkan</CardTitle>
+            <CardDescription>{room.exam.title} · {room.exam.subjectName}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-slate-600">
+              {message ?? "Hasil ujian akan terlihat setelah diumumkan guru atau admin."}
+            </p>
+            {room.attempt.result && (
+              <p className="rounded-lg bg-slate-50 p-3 text-sm font-medium text-slate-800">
+                Nilai: {Math.round(room.attempt.result.percentage)} / 100
+              </p>
+            )}
+            <Link href="/siswa/ujian" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#174a78] px-4 text-sm font-medium text-white hover:bg-[#123d64]">
+              <ArrowLeft className="h-4 w-4" />Kembali ke daftar ujian
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const question = room.exam.questions[currentIndex];
+  const answeredCount = room.exam.questions.filter((item) => answers[item.id]).length;
+  const isLowTime = remainingSeconds <= 5 * 60;
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-4 pb-8">
+      <header className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="min-w-0">
+          <Link href="/siswa/ujian" className="mb-2 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-[#174a78]">
+            <ArrowLeft className="h-3.5 w-3.5" />Daftar ujian
+          </Link>
+          <h1 className="break-words text-lg font-semibold text-slate-900 sm:text-xl">{room.exam.title}</h1>
+          <p className="mt-1 text-sm text-slate-600">{room.exam.subjectName} · {room.exam.teacherName}</p>
+        </div>
+        <div
+          role="timer"
+          aria-live="off"
+          className={`flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 font-mono text-lg font-semibold tabular-nums ${
+            isLowTime
+              ? "border-red-200 bg-red-50 text-red-700"
+              : "border-slate-200 bg-slate-50 text-slate-900"
+          }`}
+        >
+          <Clock3 className="h-4 w-4" />
+          {formatTime(remainingSeconds)}
+        </div>
+      </header>
+
+      {message && (
+        <div
+          role={saveState === "error" ? "alert" : "status"}
+          className={`rounded-lg border px-3 py-2 text-sm ${
+            saveState === "error"
+              ? "border-red-200 bg-red-50 text-red-700"
+              : "border-slate-200 bg-white text-slate-600"
+          }`}
+        >
+          {message}
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+        <Card>
+          <CardHeader className="border-b border-slate-100 pb-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <CardDescription>Soal {currentIndex + 1} dari {room.exam.questions.length}</CardDescription>
+                <CardTitle className="mt-1 text-base">Pilihan Ganda</CardTitle>
+              </div>
+              <Badge variant={answers[question.id] ? "success" : "secondary"}>
+                {answers[question.id] ? "Terjawab" : "Belum dijawab"}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5 p-4 sm:p-6">
+            <p className="whitespace-pre-wrap break-words text-base leading-7 text-slate-900 sm:text-lg">
+              {question.prompt}
+            </p>
+            <div className="space-y-2.5">
+              {question.options.map((option) => {
+                const selected = answers[question.id] === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={selected}
+                    disabled={submitting || remainingSeconds === 0}
+                    onClick={() => {
+                      setAnswers((current) => {
+                        const next = { ...current, [question.id]: option.id };
+                        answersRef.current = next;
+                        return next;
+                      });
+                      queueAnswerSave(question.id, option.id);
+                    }}
+                    className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors sm:p-4 ${
+                      selected
+                        ? "border-[#174a78] bg-blue-50 text-slate-900"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${selected ? "border-[#174a78] bg-[#174a78] text-white" : "border-slate-300 bg-white text-slate-600"}`}>
+                      {option.label}
+                    </span>
+                    <span className="whitespace-pre-wrap break-words pt-0.5 text-sm leading-6">{option.content}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))}
+                disabled={currentIndex === 0 || submitting}
+              >
+                <ArrowLeft className="h-4 w-4" />Sebelumnya
+              </Button>
+              {currentIndex < room.exam.questions.length - 1 ? (
+                <Button type="button" onClick={() => setCurrentIndex((index) => Math.min(room.exam.questions.length - 1, index + 1))} disabled={submitting}>
+                  Berikutnya<ArrowRight className="h-4 w-4" />
+                </Button>
+              ) : (
+                <Button type="button" onClick={() => setShowSubmitConfirm(true)} disabled={submitting}>
+                  <Send className="h-4 w-4" />Kumpulkan
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="h-fit">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Navigasi soal</CardTitle>
+            <CardDescription>{answeredCount} dari {room.exam.questions.length} terjawab</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-5 gap-2">
+              {room.exam.questions.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-label={`Soal ${index + 1}${answers[item.id] ? ", sudah dijawab" : ", belum dijawab"}`}
+                  aria-current={index === currentIndex ? "step" : undefined}
+                  onClick={() => setCurrentIndex(index)}
+                  disabled={submitting}
+                  className={`flex size-9 items-center justify-center rounded-md border text-xs font-medium ${
+                    index === currentIndex
+                      ? "border-[#174a78] bg-[#174a78] text-white"
+                      : answers[item.id]
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {index + 1}
+                </button>
+              ))}
+            </div>
+            <p className="flex items-center gap-2 text-xs text-slate-500" role="status">
+              {saveState === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 text-emerald-700" />}
+              {saveState === "saving" ? "Menyimpan jawaban…" : saveState === "error" ? "Ada jawaban yang belum tersimpan" : "Jawaban tersimpan otomatis"}
+            </p>
+            <Button type="button" variant="outline" className="w-full" onClick={() => setShowSubmitConfirm(true)} disabled={submitting}>
+              <Send className="h-4 w-4" />Kumpulkan ujian
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Dialog open={showSubmitConfirm} onOpenChange={setShowSubmitConfirm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Kumpulkan jawaban?</DialogTitle>
+            <DialogDescription className="pt-1 leading-relaxed">
+              Kamu sudah menjawab {answeredCount} dari {room.exam.questions.length} soal. Setelah dikumpulkan, jawaban tidak bisa diubah.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setShowSubmitConfirm(false)} disabled={submitting}>
+              Lanjut mengerjakan
+            </Button>
+            <Button type="button" onClick={() => void submitAttempt(false)} disabled={submitting}>
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              Ya, kumpulkan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

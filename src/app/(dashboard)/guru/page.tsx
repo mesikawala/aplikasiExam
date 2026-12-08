@@ -17,8 +17,11 @@ async function TeacherContent() {
 
   return (
     <TeacherOverview
+      user={user}
       stats={data.stats}
       exams={data.exams}
+      profile={data.profile}
+      source={data.source}
     />
   );
 }

@@ -1,4 +1,3 @@
-export type ExamKind = "DAILY" | "SEMESTER";
 export type ExamLifecycleStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 
 export interface SchoolInfo {
@@ -70,6 +69,8 @@ export interface AdminStudentRow {
   nisn: string;
   seatNumber: string;
   isActive: boolean;
+  grade: "X" | "XI" | "XII";
+  majorCode: "RPL" | "AKL";
 }
 
 export interface AdminClassStudentGroup {
@@ -88,11 +89,31 @@ export interface TeacherExamSummary {
   title: string;
   subjectName: string;
   className: string;
-  type: ExamKind;
   questionCount: number;
   durationMinutes: number;
   scheduleLabel: string;
+  endAt?: string;
   status: ExamLifecycleStatus;
+}
+
+export interface AdminExamListItem {
+  id: string;
+  title: string;
+  subjectName: string;
+  className: string;
+  scheduleLabel: string;
+  durationMinutes: number;
+  questionCount: number;
+  status: ExamLifecycleStatus;
+  endAt?: string;
+}
+
+export interface AdminExamListData {
+  items: AdminExamListItem[];
+  totalCount: number;
+  page: number;
+  pageCount: number;
+  source: "supabase" | "demo" | "error";
 }
 
 export interface StudentExamScheduleItem {
@@ -100,10 +121,9 @@ export interface StudentExamScheduleItem {
   title: string;
   subjectName: string;
   teacherName: string;
-  type: ExamKind;
   durationMinutes: number;
   scheduleLabel: string;
-  state: "Tersedia" | "Terjadwal" | "Selesai";
+  state: "Tersedia" | "Terjadwal" | "Terlewat" | "Selesai";
   publishedScore: number | null;
 }
 

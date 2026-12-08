@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { getAuthSecretString } from "@/lib/auth/crypto";
+import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import type { SessionUser } from "@/types/auth";
 
 export const SESSION_COOKIE_NAME = "edutest_session";
@@ -50,7 +51,23 @@ export async function verifySessionToken(
 export async function getCurrentSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  return verifySessionToken(token);
+  const session = await verifySessionToken(token);
+  if (!session || session.role !== "STUDENT") return session;
+
+  // Check student status on each protected server request so a disabled account
+  // cannot keep using an already-issued JWT for the rest of its lifetime.
+  if (!isDatabaseConfigured()) return null;
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: session.id },
+      select: { role: true, isActive: true },
+    });
+    if (!user || user.role !== "STUDENT" || !user.isActive) return null;
+    return session;
+  } catch (error) {
+    console.error("[Session] Gagal memverifikasi status akun siswa:", error);
+    return null;
+  }
 }
 
 export function isHttpsRequest(request: Request): boolean {

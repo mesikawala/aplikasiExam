@@ -4,7 +4,7 @@ import { SchoolScheduleTable } from "@/components/dashboard/school-schedule-tabl
 import { getCurrentSession } from "@/lib/auth/session";
 
 export const metadata = {
-  title: "Jadwal Pelajaran",
+  title: "Jadwal Ujian",
 };
 
 async function AdminScheduleContent() {

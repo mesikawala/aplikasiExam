@@ -95,9 +95,6 @@ export function RandomTokenDialog() {
                   {copied ? "Tersalin" : "Salin"}
                 </Button>
               </div>
-              <p className="text-xs leading-5 text-slate-500">
-                Bagikan token ini ke siswa untuk masuk menggunakan Nama, NISN, dan Token. Anda juga bisa membuat token berbeda per kelas di halaman Tabel Siswa.
-              </p>
             </div>
           ) : (
             <Button type="button" className="w-full" onClick={generateToken} disabled={generating}>

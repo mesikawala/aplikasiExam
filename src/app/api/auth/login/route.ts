@@ -29,7 +29,11 @@ export async function POST(request: Request) {
 
     const rateKey = getClientRateLimitKey(
       request,
-      parsed.data.nisn || parsed.data.identifier
+      parsed.data.accountType === "TEACHER"
+        ? "TEACHER:" + parsed.data.identifier
+        : parsed.data.accountType === "STUDENT"
+          ? "STUDENT:" + parsed.data.nisn
+          : "ADMIN:" + parsed.data.identifier
     );
     const rateStatus = checkLoginRateLimit(rateKey);
     if (!rateStatus.allowed) {
@@ -45,7 +49,8 @@ export async function POST(request: Request) {
     const result = await authenticateUser(
       parsed.data.identifier,
       parsed.data.password,
-      parsed.data.nisn
+      parsed.data.nisn,
+      parsed.data.accountType
     );
 
     if (!result.success || !result.user) {

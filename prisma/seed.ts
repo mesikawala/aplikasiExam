@@ -1,4 +1,4 @@
-import { PrismaClient, Role, SemesterType } from "@prisma/client";
+import { PrismaClient, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -31,7 +31,7 @@ async function main() {
     },
   });
 
-  // 2. Pastikan struktur tahun ajaran & semester aktif tetap tersedia
+  // 2. Pastikan tahun ajaran aktif tetap tersedia
   const academicYear = await prisma.academicYear.upsert({
     where: { name: "2026/2027" },
     update: { isActive: true },
@@ -39,22 +39,6 @@ async function main() {
       name: "2026/2027",
       startDate: new Date("2026-07-13"),
       endDate: new Date("2027-06-25"),
-      isActive: true,
-    },
-  });
-
-  await prisma.semester.upsert({
-    where: {
-      academicYearId_type: {
-        academicYearId: academicYear.id,
-        type: SemesterType.ODD,
-      },
-    },
-    update: { isActive: true },
-    create: {
-      academicYearId: academicYear.id,
-      type: SemesterType.ODD,
-      name: "Semester Ganjil 2026/2027",
       isActive: true,
     },
   });

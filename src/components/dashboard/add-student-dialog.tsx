@@ -117,10 +117,10 @@ export function AddStudentDialog() {
       <button
         type="button"
         onClick={() => handleOpenChange(true)}
-        className="inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-full bg-[#174a78] px-4 text-sm font-medium text-white transition-colors hover:bg-[#123c63] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#174a78] focus-visible:ring-offset-2"
+        className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-full bg-[#174a78] px-4 text-sm font-medium text-white transition-colors hover:bg-[#123c63] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#174a78] focus-visible:ring-offset-2"
       >
         <span>Tambah Siswa</span>
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#174a78]">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[#174a78]">
           <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
         </span>
       </button>

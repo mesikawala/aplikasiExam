@@ -29,5 +29,18 @@ export const createStudentSchema = z.object({
   }),
 });
 
+export const updateStudentSchema = createStudentSchema.extend({
+  seatNumber: z
+    .string()
+    .trim()
+    .max(30, "Nomor bangku maksimal 30 karakter.")
+    .regex(/^[A-Za-z0-9-]*$/, "Nomor bangku hanya boleh berisi huruf, angka, dan tanda hubung (-).")
+    .refine(
+      (value) => value.length === 0 || value.length >= 3,
+      "Nomor bangku minimal 3 karakter."
+    ),
+});
+
 export type CreateStudentInput = z.infer<typeof createStudentSchema>;
+export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
 
