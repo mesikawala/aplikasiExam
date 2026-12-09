@@ -484,7 +484,7 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
         <Card>
           <CardHeader className="border-b border-slate-100 pb-4">
             <div className="flex items-center justify-between gap-3">
@@ -560,7 +560,7 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
             <CardDescription>{answeredCount} dari {room.exam.questions.length} terjawab</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-5 gap-2">
+            <div className="mx-auto grid w-full max-w-[12rem] grid-cols-5 gap-2">
               {room.exam.questions.map((item, index) => (
                 <button
                   key={item.id}
@@ -569,7 +569,7 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
                   aria-current={index === currentIndex ? "step" : undefined}
                   onClick={() => setCurrentIndex(index)}
                   disabled={submitting}
-                  className={`flex size-9 items-center justify-center rounded-md border text-xs font-medium ${
+                  className={`flex aspect-square w-full items-center justify-center rounded-md border text-xs font-medium ${
                     index === currentIndex
                       ? "border-[#174a78] bg-[#174a78] text-white"
                       : answers[item.id]
