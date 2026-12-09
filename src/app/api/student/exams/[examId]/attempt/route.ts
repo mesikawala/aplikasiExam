@@ -17,6 +17,10 @@ const answerSchema = z.object({
 const submitSchema = z.object({ action: z.literal("submit") });
 const heartbeatSchema = z.object({ action: z.literal("heartbeat") });
 
+function requiresAndroidExamApp() {
+  return process.env.EDUTEST_REQUIRE_ANDROID_EXAM_APP?.trim().toLowerCase() === "true";
+}
+
 function privateJson(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
@@ -104,7 +108,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (session.role !== "STUDENT") {
     return privateJson({ success: false, message: "Ruang ujian hanya untuk siswa." }, 403);
   }
-  if (request.headers.get("x-edutest-client") !== "android") {
+  if (requiresAndroidExamApp() && request.headers.get("x-edutest-client") !== "android") {
     return privateJson({ success: false, code: "ANDROID_APP_REQUIRED", message: "Ujian hanya dapat dikerjakan melalui aplikasi EduTest Android." }, 403);
   }
   if (!isDatabaseConfigured()) {
@@ -334,7 +338,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (session.role !== "STUDENT") {
     return privateJson({ success: false, message: "Hanya siswa yang dapat mengirim jawaban." }, 403);
   }
-  if (request.headers.get("x-edutest-client") !== "android") {
+  if (requiresAndroidExamApp() && request.headers.get("x-edutest-client") !== "android") {
     return privateJson({ success: false, code: "ANDROID_APP_REQUIRED", message: "Ujian hanya dapat dikerjakan melalui aplikasi EduTest Android." }, 403);
   }
   if (!isDatabaseConfigured()) {

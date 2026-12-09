@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Clock3, Loader2, ShieldAlert, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,8 +29,11 @@ export function AdminViolationsDashboard() {
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const refreshInFlight = useRef(false);
 
   const loadViolations = useCallback(async () => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
     try {
       const response = await fetch("/api/admin/violations", { cache: "no-store", credentials: "same-origin" });
       const result = await response.json();
@@ -40,12 +43,15 @@ export function AdminViolationsDashboard() {
       setMessage(error instanceof Error ? error.message : "Daftar pelanggaran gagal dimuat.");
     } finally {
       setLoading(false);
+      refreshInFlight.current = false;
     }
   }, []);
 
   useEffect(() => {
     void loadViolations();
-    const refresh = window.setInterval(() => void loadViolations(), 15_000);
+    const refresh = window.setInterval(() => {
+      if (!document.hidden) void loadViolations();
+    }, 5_000);
     return () => window.clearInterval(refresh);
   }, [loadViolations]);
 
