@@ -35,6 +35,18 @@ enum AttemptStatus {
   GRADED
 }
 
+enum ExamViolationReason {
+  SPLIT_SCREEN
+  APP_BACKGROUND
+  HEARTBEAT_TIMEOUT
+}
+
+enum ExamViolationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // ==========================================
 // USER & ROLE PROFILES
 // ==========================================
@@ -54,6 +66,7 @@ model User {
   admin   Admin?
   teacher Teacher?
   student Student?
+  reviewedExamViolations ExamViolation[] @relation("ExamViolationReviewer")
 
   @@index([role])
   @@index([email])
@@ -107,6 +120,7 @@ model Student {
   major        Major?        @relation(fields: [majorId], references: [id], onDelete: SetNull)
   examAttempts ExamAttempt[]
   results      Result[]
+  examViolations ExamViolation[]
 
   @@index([classId])
   @@index([majorId])
@@ -221,6 +235,7 @@ model Examination {
   questions    Question[]
   attempts     ExamAttempt[]
   results      Result[]
+  violations   ExamViolation[]
 
   @@index([subjectId])
   @@index([teacherId])
@@ -269,6 +284,7 @@ model ExamAttempt {
   startedAt     DateTime      @default(now())
   submittedAt   DateTime?
   remainingSec  Int?
+  lastHeartbeatAt DateTime @default(now())
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -276,9 +292,11 @@ model ExamAttempt {
   student     Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
   answers     StudentAnswer[]
   result      Result?
+  violations ExamViolation[]
 
   @@unique([examinationId, studentId])
   @@index([studentId])
+  @@index([status, lastHeartbeatAt])
 }
 
 model StudentAnswer {
@@ -321,5 +339,28 @@ model Result {
 
   @@unique([examinationId, studentId])
   @@index([studentId])
+}
+
+model ExamViolation {
+  id            String              @id @default(cuid())
+  attemptId     String
+  studentId     String
+  examinationId String
+  reason        ExamViolationReason
+  status        ExamViolationStatus @default(PENDING)
+  activeLockKey String?             @unique
+  detectedAt    DateTime            @default(now())
+  resolvedAt    DateTime?
+  resolvedById  String?
+  adminNote     String?
+
+  attempt     ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  student     Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  examination Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  resolvedBy  User?       @relation("ExamViolationReviewer", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, detectedAt])
+  @@index([studentId, detectedAt])
+  @@index([attemptId, status])
 }
 

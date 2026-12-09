@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock3, Loader2, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +48,13 @@ interface StudentExamRoomProps {
   examId: string;
 }
 
+type ExamSecurityPlugin = {
+  getState(): Promise<{ inMultiWindow: boolean }>;
+  addListener(eventName: "multiWindowChanged", listener: (state: { active: boolean }) => void): Promise<PluginListenerHandle>;
+};
+
+const ExamSecurity = registerPlugin<ExamSecurityPlugin>("ExamSecurity");
+
 function formatTime(seconds: number) {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
@@ -65,31 +73,61 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [message, setMessage] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
+  const [reviewState, setReviewState] = useState<"PENDING" | "REJECTED" | null>(null);
   const saveQueue = useRef(new Map<string, Promise<void>>());
   const savedAnswers = useRef(new Map<string, string>());
   const timerAnchor = useRef<{ seconds: number; performanceTime: number } | null>(null);
   const answersRef = useRef(answers);
   const submitLock = useRef(false);
   const submitRef = useRef<(automatic: boolean) => Promise<void>>(async () => {});
+  const openingAttempt = useRef(false);
+  const roomLoaded = useRef(false);
+  const pendingSplitDetection = useRef(false);
   answersRef.current = answers;
 
-  useEffect(() => {
-    let active = true;
-    async function openAttempt() {
-      setLoading(true);
+  const openAttempt = useCallback(async (forceMultiWindow = false) => {
+      if (forceMultiWindow) pendingSplitDetection.current = true;
+      if (openingAttempt.current) return;
+      openingAttempt.current = true;
+      if (!roomLoaded.current) setLoading(true);
       setFatalError(null);
       try {
+        let inMultiWindow = pendingSplitDetection.current;
+        if (!inMultiWindow && Capacitor.isNativePlatform()) {
+          const state = await ExamSecurity.getState();
+          inMultiWindow = state.inMultiWindow;
+        }
         const requestStartedAt = performance.now();
         const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
           method: "POST",
           credentials: "same-origin",
           cache: "no-store",
+          headers: {
+            "x-edutest-client": Capacitor.getPlatform() === "android" ? "android" : "web",
+            ...(inMultiWindow ? { "x-edutest-multi-window": "true" } : {}),
+          },
         });
         const result = await response.json();
         if (!response.ok || !result.success) {
+          if (response.status !== 0 && response.status !== 429 && response.status < 500) {
+            pendingSplitDetection.current = false;
+          }
+          if (response.status === 403 && result.code === "ANDROID_APP_REQUIRED") {
+            throw new Error("Ujian hanya tersedia di aplikasi EduTest Android. Buka APK EduTest untuk mulai atau melanjutkan ujian.");
+          }
+          if (response.status === 423 && result.code === "VIOLATION_PENDING") {
+            setReviewState("PENDING");
+            setFatalError(null);
+            return;
+          }
+          if (response.status === 403 && result.code === "VIOLATION_REJECTED") {
+            setReviewState("REJECTED");
+            setFatalError(null);
+            return;
+          }
           throw new Error(result.message ?? "Ruang ujian gagal dibuka.");
         }
-        if (!active) return;
+        pendingSplitDetection.current = false;
         const payload = result as RoomPayload;
         const requestElapsedSeconds = (performance.now() - requestStartedAt) / 1000;
         payload.attempt.remainingSeconds = Math.max(
@@ -102,6 +140,8 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
             .map((answer) => [answer.questionId, answer.selectedOptionId as string])
         );
         setRoom(payload);
+        roomLoaded.current = true;
+        setReviewState(null);
         setAnswers(saved);
         answersRef.current = saved;
         savedAnswers.current = new Map(Object.entries(saved));
@@ -114,18 +154,83 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
           setMessage("Jawaban ujian ini sudah dikumpulkan.");
         }
       } catch (error) {
-        if (active) {
-          setFatalError(error instanceof Error ? error.message : "Ruang ujian gagal dibuka.");
-        }
+        setFatalError(error instanceof Error ? error.message : "Ruang ujian gagal dibuka.");
       } finally {
-        if (active) setLoading(false);
+        setLoading(false);
+        openingAttempt.current = false;
       }
-    }
+  }, [examId]);
+
+  useEffect(() => {
+    let active = true;
+    let listener: PluginListenerHandle | null = null;
     void openAttempt();
+    if (Capacitor.isNativePlatform()) {
+      void ExamSecurity.addListener("multiWindowChanged", ({ active: inMultiWindow }) => {
+        if (active && inMultiWindow) {
+          setReviewState("PENDING");
+          void openAttempt(true);
+        }
+      }).then((handle) => {
+        if (active) {
+          listener = handle;
+          void ExamSecurity.getState().then(({ inMultiWindow }) => {
+            if (active && inMultiWindow) {
+              setReviewState("PENDING");
+              void openAttempt(true);
+            }
+          }).catch(() => undefined);
+        }
+        else void handle.remove();
+      });
+    }
     return () => {
       active = false;
+      if (listener) void listener.remove();
     };
-  }, [examId]);
+  }, [openAttempt]);
+
+  useEffect(() => {
+    if (reviewState !== "PENDING") return;
+    const poll = window.setInterval(() => void openAttempt(), 8000);
+    return () => window.clearInterval(poll);
+  }, [openAttempt, reviewState]);
+
+  useEffect(() => {
+    if (room?.attempt.status !== "IN_PROGRESS" || reviewState) return;
+    const heartbeat = window.setInterval(async () => {
+      try {
+        if (Capacitor.isNativePlatform()) {
+          const state = await ExamSecurity.getState();
+          if (state.inMultiWindow) {
+            void openAttempt(true);
+            return;
+          }
+        }
+        const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "x-edutest-client": Capacitor.getPlatform() === "android" ? "android" : "web" },
+          body: JSON.stringify({ action: "heartbeat" }),
+        });
+        const result = await response.json();
+        if (response.status === 423 && result.code === "VIOLATION_PENDING") {
+          setReviewState("PENDING");
+        } else if (response.status === 403 && result.code === "VIOLATION_REJECTED") {
+          setReviewState("REJECTED");
+        }
+      } catch {
+        // The server treats a heartbeat gap as a reviewable timeout if the student returns.
+      }
+    }, 30_000);
+    return () => window.clearInterval(heartbeat);
+  }, [examId, openAttempt, reviewState, room?.attempt.status]);
+
+  useEffect(() => {
+    const handleLocked = () => setReviewState("PENDING");
+    window.addEventListener("edutest:exam-locked", handleLocked);
+    return () => window.removeEventListener("edutest:exam-locked", handleLocked);
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setTimerTick(performance.now()), 1000);
@@ -145,7 +250,7 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
           const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
             method: "PATCH",
             credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-edutest-client": Capacitor.getPlatform() === "android" ? "android" : "web" },
             body: JSON.stringify({
               action: "answer",
               questionId,
@@ -154,6 +259,8 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
           });
           const result = await response.json();
           if (!response.ok || !result.success) {
+            if (response.status === 423 && result.code === "VIOLATION_PENDING") setReviewState("PENDING");
+            if (response.status === 403 && result.code === "VIOLATION_REJECTED") setReviewState("REJECTED");
             throw new Error(result.message ?? "Jawaban belum tersimpan.");
           }
           savedAnswers.current.set(questionId, latestOptionId);
@@ -204,11 +311,13 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
         const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
           method: "PATCH",
           credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-edutest-client": Capacitor.getPlatform() === "android" ? "android" : "web" },
           body: JSON.stringify({ action: "submit" }),
         });
         const result = await response.json();
         if (!response.ok || !result.success) {
+          if (response.status === 423 && result.code === "VIOLATION_PENDING") setReviewState("PENDING");
+          if (response.status === 403 && result.code === "VIOLATION_REJECTED") setReviewState("REJECTED");
           throw new Error(result.message ?? "Jawaban gagal dikumpulkan.");
         }
         setRoom((current) =>
@@ -248,12 +357,13 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
   useEffect(() => {
     if (
       room?.attempt.status === "IN_PROGRESS" &&
+      !reviewState &&
       remainingSeconds === 0 &&
       !submitLock.current
     ) {
       void submitRef.current(true);
     }
-  }, [remainingSeconds, room?.attempt.status]);
+  }, [remainingSeconds, reviewState, room?.attempt.status]);
 
   if (loading) {
     return (
@@ -261,6 +371,30 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
         <Loader2 className="h-4 w-4 animate-spin" />
         Membuka ruang ujian…
       </div>
+    );
+  }
+
+  if (reviewState) {
+    return (
+      <Card className="mx-auto max-w-xl">
+        <CardHeader>
+          <Badge className="w-fit" variant={reviewState === "PENDING" ? "warning" : "muted"}>
+            <AlertCircle className="mr-1 h-3.5 w-3.5" />{reviewState === "PENDING" ? "Menunggu admin" : "Akses ditolak"}
+          </Badge>
+          <CardTitle>{reviewState === "PENDING" ? "Ujian dikunci sementara" : "Belum dapat melanjutkan ujian"}</CardTitle>
+          <CardDescription>
+            {reviewState === "PENDING"
+              ? "Terdeteksi ujian dibuka dalam split-screen atau aplikasi ditinggalkan. Tutup aplikasi lain dan minta admin memeriksa pelanggaran."
+              : "Admin menolak permintaan melanjutkan ujian. Hubungi admin sekolah untuk tindak lanjut."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {reviewState === "PENDING" && <p role="status" className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><Loader2 className="size-4 animate-spin" />Memeriksa persetujuan. Timer ujian tetap berjalan.</p>}
+          <Link href="/siswa/ujian" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <ArrowLeft className="h-4 w-4" />Kembali ke daftar ujian
+          </Link>
+        </CardContent>
+      </Card>
     );
   }
 

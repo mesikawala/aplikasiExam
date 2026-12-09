@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { X } from "lucide-react";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { StudentAntiViolationGuard } from "@/components/security/student-anti-violation-guard";
 import { Topbar } from "@/components/layout/topbar";
 import type { SessionUser } from "@/types/auth";
 
@@ -15,7 +17,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (user.role !== "STUDENT") return;
+    if (user.role !== "STUDENT" || Capacitor.isNativePlatform()) return;
 
     let loggingOut = false;
     const endStudentSession = (redirect: boolean) => {
@@ -44,6 +46,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
+      {user.role === "STUDENT" && <StudentAntiViolationGuard />}
       {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block">
         <div className="sticky top-0 h-screen">

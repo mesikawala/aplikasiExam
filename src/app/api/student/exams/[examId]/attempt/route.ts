@@ -15,6 +15,7 @@ const answerSchema = z.object({
 });
 
 const submitSchema = z.object({ action: z.literal("submit") });
+const heartbeatSchema = z.object({ action: z.literal("heartbeat") });
 
 function privateJson(data: unknown, status = 200) {
   return NextResponse.json(data, {
@@ -95,7 +96,7 @@ async function finalizeAttempt(attemptId: string) {
   });
 }
 
-export async function POST(_request: Request, context: RouteContext) {
+export async function POST(request: Request, context: RouteContext) {
   const session = await getCurrentSession();
   if (!session) {
     return privateJson({ success: false, message: "Sesi login tidak ditemukan." }, 401);
@@ -103,11 +104,15 @@ export async function POST(_request: Request, context: RouteContext) {
   if (session.role !== "STUDENT") {
     return privateJson({ success: false, message: "Ruang ujian hanya untuk siswa." }, 403);
   }
+  if (request.headers.get("x-edutest-client") !== "android") {
+    return privateJson({ success: false, code: "ANDROID_APP_REQUIRED", message: "Ujian hanya dapat dikerjakan melalui aplikasi EduTest Android." }, 403);
+  }
   if (!isDatabaseConfigured()) {
     return privateJson({ success: false, message: "Database Supabase belum dikonfigurasi." }, 503);
   }
 
   const { examId } = await context.params;
+    const nativeMultiWindow = request.headers.get("x-edutest-multi-window") === "true";
 
   try {
     const [student, exam] = await Promise.all([
@@ -208,6 +213,66 @@ export async function POST(_request: Request, context: RouteContext) {
       await finalizeAttempt(attempt.id);
     }
 
+    const currentAttempt = await prisma.examAttempt.findUnique({
+      where: { id: attempt.id },
+      select: { id: true, status: true, startedAt: true, lastHeartbeatAt: true },
+    });
+    if (!currentAttempt) throw new Error("Attempt ujian tidak dapat dimuat.");
+    if (currentAttempt.status === "IN_PROGRESS") {
+      const latestViolation = await prisma.examViolation.findFirst({
+        where: { attemptId: currentAttempt.id },
+        orderBy: { detectedAt: "desc" },
+        select: { id: true, status: true, reason: true },
+      });
+
+      if (latestViolation?.status === "REJECTED") {
+        return privateJson({
+          success: false,
+          code: "VIOLATION_REJECTED",
+          message: "Permintaan melanjutkan ujian ditolak. Hubungi admin sekolah.",
+        }, 403);
+      }
+
+      let pendingViolation = await prisma.examViolation.findFirst({
+        where: { attemptId: currentAttempt.id, status: "PENDING" },
+        select: { id: true, reason: true },
+      });
+
+      const heartbeatExpired = now.getTime() - currentAttempt.lastHeartbeatAt.getTime() >= 75_000;
+      if ((nativeMultiWindow || heartbeatExpired) && !pendingViolation) {
+        try {
+          pendingViolation = await prisma.examViolation.create({
+            data: {
+              attemptId: currentAttempt.id,
+              studentId: student.id,
+              examinationId: exam.id,
+              reason: nativeMultiWindow ? "SPLIT_SCREEN" : "HEARTBEAT_TIMEOUT",
+              activeLockKey: currentAttempt.id,
+            },
+            select: { id: true, reason: true },
+          });
+        } catch (error) {
+          if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
+            throw error;
+          }
+          pendingViolation = await prisma.examViolation.findFirst({
+            where: { attemptId: currentAttempt.id, status: "PENDING" },
+            select: { id: true, reason: true },
+          });
+        }
+      }
+
+      if (pendingViolation) {
+        return privateJson({
+          success: false,
+          code: "VIOLATION_PENDING",
+          violationId: pendingViolation.id,
+          reason: pendingViolation.reason,
+          message: "Ujian dikunci sementara. Kembali ke layar penuh dan minta persetujuan admin untuk melanjutkan.",
+        }, 423);
+      }
+    }
+
     const savedAttempt = await prisma.examAttempt.findUnique({
       where: { id: attempt.id },
       select: {
@@ -269,6 +334,9 @@ export async function PATCH(request: Request, context: RouteContext) {
   if (session.role !== "STUDENT") {
     return privateJson({ success: false, message: "Hanya siswa yang dapat mengirim jawaban." }, 403);
   }
+  if (request.headers.get("x-edutest-client") !== "android") {
+    return privateJson({ success: false, code: "ANDROID_APP_REQUIRED", message: "Ujian hanya dapat dikerjakan melalui aplikasi EduTest Android." }, 403);
+  }
   if (!isDatabaseConfigured()) {
     return privateJson({ success: false, message: "Database Supabase belum dikonfigurasi." }, 503);
   }
@@ -282,7 +350,8 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const answerAction = answerSchema.safeParse(body);
   const submitAction = submitSchema.safeParse(body);
-  if (!answerAction.success && !submitAction.success) {
+  const heartbeatAction = heartbeatSchema.safeParse(body);
+  if (!answerAction.success && !submitAction.success && !heartbeatAction.success) {
     return privateJson({ success: false, message: "Aksi atau jawaban tidak valid." }, 400);
   }
 
@@ -304,15 +373,45 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (!attempt) {
       return privateJson({ success: false, message: "Mulai ujian dari daftar ujian terlebih dahulu." }, 404);
     }
-    if (attempt.status !== "IN_PROGRESS") {
-      return privateJson({ success: false, message: "Jawaban ujian sudah dikumpulkan." }, 409);
-    }
 
     const deadlineAt = getDeadline(
       attempt.startedAt,
       attempt.examination.durationMinutes,
       attempt.examination.endAt
     );
+    if (attempt.status === "IN_PROGRESS" && new Date() >= deadlineAt) {
+      await finalizeAttempt(attempt.id);
+      return privateJson({ success: false, submitted: true, message: "Waktu habis. Jawaban yang sudah tersimpan telah dikumpulkan." }, 409);
+    }
+
+    const latestViolation = await prisma.examViolation.findFirst({
+      where: { attemptId: attempt.id },
+      orderBy: { detectedAt: "desc" },
+      select: { id: true, status: true, reason: true },
+    });
+    if (latestViolation?.status === "PENDING") {
+      return privateJson({
+        success: false,
+        code: "VIOLATION_PENDING",
+        violationId: latestViolation.id,
+        reason: latestViolation.reason,
+        message: "Ujian dikunci sementara. Minta persetujuan admin untuk melanjutkan.",
+      }, 423);
+    }
+    if (latestViolation?.status === "REJECTED") {
+      return privateJson({ success: false, code: "VIOLATION_REJECTED", message: "Permintaan melanjutkan ujian ditolak. Hubungi admin sekolah." }, 403);
+    }
+    if (attempt.status !== "IN_PROGRESS") {
+      return privateJson({ success: false, message: "Jawaban ujian sudah dikumpulkan." }, 409);
+    }
+
+    if (heartbeatAction.success) {
+      await prisma.examAttempt.updateMany({
+        where: { id: attempt.id, status: "IN_PROGRESS" },
+        data: { lastHeartbeatAt: new Date() },
+      });
+      return privateJson({ success: true, heartbeat: true });
+    }
     if (submitAction.success) {
       await finalizeAttempt(attempt.id);
       return privateJson({ success: true, submitted: true, message: "Jawaban ujian berhasil dikumpulkan." });

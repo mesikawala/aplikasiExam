@@ -12,7 +12,8 @@ export type NavIconName =
   | "file-up"
   | "play-circle"
   | "award"
-  | "graduation-cap";
+  | "graduation-cap"
+  | "shield-alert";
 
 export interface SidebarNavItem {
   id: string;
@@ -102,6 +103,13 @@ export const SIDEBAR_NAV_BY_ROLE: Record<UserRole, SidebarNavItem[]> = {
       label: "Kelola Ujian",
       href: "/admin/ujian",
       icon: "clipboard-list",
+      status: "active",
+    },
+    {
+      id: "admin-violations",
+      label: "Pelanggaran",
+      href: "/admin/pelanggaran",
+      icon: "shield-alert",
       status: "active",
     },
     {

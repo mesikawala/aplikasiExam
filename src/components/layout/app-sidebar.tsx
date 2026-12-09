@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   LogOut,
   PlayCircle,
+  ShieldAlert,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -51,6 +52,7 @@ const NAV_ICON_MAP: Record<NavIconName, React.ComponentType<{ className?: string
   "play-circle": PlayCircle,
   award: Award,
   "graduation-cap": GraduationCap,
+  "shield-alert": ShieldAlert,
 };
 
 interface AppSidebarProps {
