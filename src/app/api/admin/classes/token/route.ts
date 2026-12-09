@@ -9,7 +9,7 @@ import { ensureClassRecord } from "@/lib/db/classes";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import { classTokenSchema } from "@/lib/validations/class-token";
 
-const DEFAULT_TOKEN_DURATION_MINUTES = 120; // 2 jam
+const DEFAULT_TOKEN_DURATION_MINUTES = 90; // 1,5 jam
 
 export async function POST(request: Request) {
   try {
@@ -50,12 +50,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const { grade, majorCode, durationMinutes } = parsed.data;
-    const ttlMinutes = durationMinutes ?? DEFAULT_TOKEN_DURATION_MINUTES;
+    const { grade, majorCode } = parsed.data;
     const rawToken = generateReadableToken(6);
     const examTokenHash = await hashPassword(rawToken);
     const examTokenEncrypted = encryptSecretText(rawToken);
-    const examTokenExpiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+    const examTokenExpiresAt = new Date(
+      Date.now() + DEFAULT_TOKEN_DURATION_MINUTES * 60 * 1000
+    );
 
     const result = await prisma.$transaction(async (tx) => {
       const { classRecord, className } = await ensureClassRecord(
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: true,
-        message: `Token kelas ${result.className} berhasil dibuat (berlaku ${ttlMinutes} menit).`,
+        message: `Token kelas ${result.className} berhasil dibuat (berlaku ${DEFAULT_TOKEN_DURATION_MINUTES} menit).`,
         className: result.className,
         token: rawToken,
         expiresAt: examTokenExpiresAt.toISOString(),

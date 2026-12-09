@@ -2,7 +2,6 @@
 
 import { useMemo } from "react";
 import { AddStudentDialog } from "@/components/dashboard/add-student-dialog";
-import { RandomTokenDialog } from "@/components/dashboard/random-token-dialog";
 import { StatCard } from "@/components/dashboard/stat-card";
 import {
   Card,
@@ -101,7 +100,6 @@ export function AdminOverview({ stats, records }: AdminOverviewProps) {
 
         <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
           <AddStudentDialog />
-          <RandomTokenDialog />
         </div>
       </div>
 

@@ -12,7 +12,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { getCurrentSession } from "@/lib/auth/session";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 
-const DEFAULT_TOKEN_DURATION_MINUTES = 120; // 2 jam
+const DEFAULT_TOKEN_DURATION_MINUTES = 90; // 1,5 jam
 
 export async function POST() {
   const session = await getCurrentSession();

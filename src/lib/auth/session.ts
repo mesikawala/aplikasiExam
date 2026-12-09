@@ -6,6 +6,8 @@ import type { SessionUser } from "@/types/auth";
 
 export const SESSION_COOKIE_NAME = "edutest_session";
 const STAFF_SESSION_DURATION_SECONDS = 60 * 60 * 8; // 8 jam
+// This session lifetime is separate from class-token expiry: expiring a login token
+// blocks new logins but does not end sessions that have already been issued.
 const STUDENT_SESSION_DURATION_SECONDS = 60 * 60 * 3; // 3 jam
 
 function getJwtSecret(): Uint8Array {

@@ -69,7 +69,7 @@ export function RandomTokenDialog() {
           <DialogHeader>
             <DialogTitle>Token login siswa</DialogTitle>
             <DialogDescription>
-              Membuat token aktif untuk seluruh kelas (berlaku 2 jam). Token baru otomatis menggantikan token sebelumnya.
+              Membuat token aktif untuk seluruh kelas (berlaku 1,5 jam). Token baru otomatis menggantikan token sebelumnya.
             </DialogDescription>
           </DialogHeader>
 
