@@ -3,10 +3,10 @@ import { z } from "zod";
 const questionSchema = z.object({
   prompt: z.string().trim().min(1).max(10_000),
   options: z.array(z.object({
-    label: z.enum(["A", "B", "C", "D"]),
+    label: z.enum(["A", "B", "C", "D", "E"]),
     content: z.string().trim().min(1).max(5_000),
-  })).length(4),
-  correctLabel: z.enum(["A", "B", "C", "D"]).nullable(),
+  })).min(4).max(5),
+  correctLabel: z.enum(["A", "B", "C", "D", "E"]).nullable(),
 });
 
 export const createExamSchema = z.object({

@@ -2,7 +2,7 @@ import { inflateRawSync } from "node:zlib";
 
 export interface ImportedQuestion {
   prompt: string;
-  options: Array<{ label: "A" | "B" | "C" | "D"; content: string }>;
+  options: Array<{ label: "A" | "B" | "C" | "D" | "E"; content: string }>;
 }
 
 interface WordParagraph {
@@ -13,7 +13,8 @@ interface WordParagraph {
 
 const MAX_DOCUMENT_XML_BYTES = 6 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
-const QUESTION_LABELS = ["A", "B", "C", "D"] as const;
+const QUESTION_LABELS = ["A", "B", "C", "D", "E"] as const;
+const MIN_OPTION_COUNT = 4;
 
 function findDocumentXml(buffer: Buffer): string {
   const eocdSignature = 0x06054b50;
@@ -121,29 +122,50 @@ export function parseExamDocx(buffer: Buffer): ImportedQuestion[] {
   const questionIndices = paragraphs
     .map((paragraph, index) => (isQuestionParagraph(paragraph) ? index : -1))
     .filter((index) => index >= 0);
+  const typedQuestionIndices = paragraphs
+    .map((paragraph, index) => (/^\s*\d{1,3}[.)]\s+\S/.test(paragraph.text) ? index : -1))
+    .filter((index) => index >= 0);
+  const typedNumberingIsSequential = typedQuestionIndices.every((paragraphIndex, index) => {
+    const number = Number(paragraphs[paragraphIndex].text.match(/^\s*(\d{1,3})[.)]/)?.[1]);
+    return number === index + 1;
+  });
+  const selectedQuestionIndices = questionIndices.length > 0
+    ? questionIndices
+    : typedNumberingIsSequential
+      ? typedQuestionIndices
+      : [];
 
-  if (questionIndices.length === 0) {
-    throw new Error("Tidak menemukan daftar soal bernomor. Gunakan soal dengan gaya daftar di Word.");
+  if (selectedQuestionIndices.length === 0) {
+    throw new Error("Nomor soal tidak ditemukan. Gunakan daftar bernomor Word atau awali soal dengan 1., 2., dan seterusnya.");
   }
-  if (questionIndices.length > 100) {
+  if (selectedQuestionIndices.length > 100) {
     throw new Error("Maksimal 100 soal dalam satu file.");
   }
 
   const questions: ImportedQuestion[] = [];
-  for (let index = 0; index < questionIndices.length; index += 1) {
-    const start = questionIndices[index];
-    const end = questionIndices[index + 1] ?? paragraphs.length;
-    const prompt = paragraphs[start].text;
+  for (let index = 0; index < selectedQuestionIndices.length; index += 1) {
+    const start = selectedQuestionIndices[index];
+    const end = selectedQuestionIndices[index + 1] ?? paragraphs.length;
+    const prompt = paragraphs[start].text.replace(/^\s*\d{1,3}[.)]\s+/, "").trim();
     const rawOptions = paragraphs.slice(start + 1, end).map((paragraph) => paragraph.text);
+    let labeledCount = 0;
+    while (
+      labeledCount < rawOptions.length &&
+      labeledCount < QUESTION_LABELS.length &&
+      rawOptions[labeledCount].match(/^\s*([A-E])[.)]\s*.+/i)?.[1]?.toUpperCase() === QUESTION_LABELS[labeledCount]
+    ) {
+      labeledCount += 1;
+    }
+    const optionTexts = labeledCount >= MIN_OPTION_COUNT ? rawOptions.slice(0, labeledCount) : rawOptions;
 
-    if (rawOptions.length !== 4) {
-      throw new Error(`Soal ${index + 1} harus memiliki tepat empat pilihan A–D.`);
+    if (optionTexts.length < MIN_OPTION_COUNT || optionTexts.length > QUESTION_LABELS.length) {
+      throw new Error(`Soal ${index + 1} harus memiliki empat atau lima pilihan (A–E).`);
     }
 
-    const options = rawOptions.map((text, optionIndex) => {
-      const match = text.match(/^\s*([A-D])[.)]\s*(.+)$/i);
+    const options = optionTexts.map((text, optionIndex) => {
+      const match = text.match(/^\s*([A-E])[.)]\s*(.+)$/i);
       if (match && match[1].toUpperCase() !== QUESTION_LABELS[optionIndex]) {
-        throw new Error(`Urutan pilihan pada soal ${index + 1} harus A, B, C, D.`);
+        throw new Error(`Urutan pilihan pada soal ${index + 1} harus berurutan mulai dari A (A–E).`);
       }
       const content = (match?.[2] ?? text).trim();
       if (!content) throw new Error(`Pilihan ${QUESTION_LABELS[optionIndex]} pada soal ${index + 1} kosong.`);

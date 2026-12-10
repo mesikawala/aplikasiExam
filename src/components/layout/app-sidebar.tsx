@@ -18,6 +18,7 @@ import {
   PlayCircle,
   ShieldAlert,
   UserCheck,
+  UserRound,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +54,7 @@ const NAV_ICON_MAP: Record<NavIconName, React.ComponentType<{ className?: string
   award: Award,
   "graduation-cap": GraduationCap,
   "shield-alert": ShieldAlert,
+  "user-round": UserRound,
 };
 
 interface AppSidebarProps {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Check, Clipboard, Eye, Loader2, Save } from "lucide-react";
+import { AlertCircle, Check, Clipboard, Eye, Loader2, RotateCcw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -57,6 +57,8 @@ export function EditTeacherDialog({
   const [serverError, setServerError] = useState<string | null>(null);
   const [isLoadingToken, setIsLoadingToken] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isResetConfirming, setIsResetConfirming] = useState(false);
+  const [isResettingToken, setIsResettingToken] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -68,6 +70,7 @@ export function EditTeacherDialog({
     setToken(null);
     setTokenError(null);
     setCopied(false);
+    setIsResetConfirming(false);
     setErrors({});
     setServerError(null);
   }, [open, teacher]);
@@ -99,6 +102,30 @@ export function EditTeacherDialog({
       setTokenError("Koneksi bermasalah. Token belum dapat dimuat.");
     } finally {
       setIsLoadingToken(false);
+    }
+  };
+
+  const handleResetToken = async () => {
+    setIsResettingToken(true);
+    setTokenError(null);
+    try {
+      const response = await fetch(`/api/admin/teachers/${teacher.id}/token`, {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success || typeof result.token !== "string") {
+        setTokenError(result.message ?? "Token guru gagal direset.");
+        return;
+      }
+      setToken(result.token);
+      setCopied(false);
+      setIsResetConfirming(false);
+    } catch {
+      setTokenError("Koneksi bermasalah. Token guru belum direset.");
+    } finally {
+      setIsResettingToken(false);
     }
   };
 
@@ -211,16 +238,35 @@ export function EditTeacherDialog({
           </div>
 
           <section className="space-y-2 rounded-lg border border-slate-200 p-3.5">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-slate-800">Token Login</p>
                 <p className="text-xs text-slate-500">Hanya ditampilkan setelah diminta.</p>
               </div>
-              <Button type="button" size="sm" variant="outline" onClick={() => void handleViewToken()} disabled={isLoadingToken}>
-                {isLoadingToken ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
-                Lihat Token
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => void handleViewToken()} disabled={isLoadingToken || isResettingToken || isResetConfirming}>
+                  {isLoadingToken ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+                  Lihat Token
+                </Button>
+                {!isResetConfirming && (
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setTokenError(null); setIsResetConfirming(true); }} disabled={isResettingToken}>
+                    <RotateCcw className="h-3.5 w-3.5" />Reset Token
+                  </Button>
+                )}
+              </div>
             </div>
+            {isResetConfirming && (
+              <div className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                <p>Reset akan langsung membatalkan token lama. Guru harus memakai token baru untuk login berikutnya.</p>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setIsResetConfirming(false)} disabled={isResettingToken}>Batal</Button>
+                  <Button type="button" size="sm" variant="destructive" onClick={() => void handleResetToken()} disabled={isResettingToken}>
+                    {isResettingToken ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+                    {isResettingToken ? "Mereset…" : "Ya, reset token"}
+                  </Button>
+                </div>
+              </div>
+            )}
             {token && (
               <div className="flex items-center gap-2">
                 <Input readOnly value={token} className="font-mono font-semibold tracking-wider" aria-label="Token login guru" />

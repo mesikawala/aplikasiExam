@@ -7,7 +7,7 @@ import { getTeacherExamList } from "@/lib/db/queries";
 export const metadata = { title: "Kelola Ujian Guru" };
 
 interface TeacherExamsPageProps {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; edit?: string }>;
 }
 
 async function TeacherExamsContent({ searchParams }: TeacherExamsPageProps) {
@@ -15,7 +15,7 @@ async function TeacherExamsContent({ searchParams }: TeacherExamsPageProps) {
   if (!user) redirect("/login");
   if (user.role !== "TEACHER") redirect("/unauthorized");
 
-  const { page } = await searchParams;
+  const { page, edit } = await searchParams;
   const pageNumber = Number(page);
   const data = await getTeacherExamList(
     user.id,
@@ -25,6 +25,7 @@ async function TeacherExamsContent({ searchParams }: TeacherExamsPageProps) {
   return (
     <AdminExamTable
       data={data}
+      initialSelectMode={edit === "1"}
       basePath="/guru/ujian"
       createLabel="Buat ujian"
       description="Unggah soal, atur peserta dan jadwal, lalu terbitkan ujian untuk siswa."

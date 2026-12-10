@@ -1,6 +1,11 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ClipboardList, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowRight, ClipboardList, Pencil, Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ExamRowActions } from "@/components/dashboard/exam-row-actions";
 import { ExpandableText } from "@/components/dashboard/expandable-text";
@@ -19,6 +24,7 @@ interface AdminExamTableProps {
   basePath?: string;
   createLabel?: string;
   description?: string;
+  initialSelectMode?: boolean;
 }
 
 function getStatusLabel(status: string) {
@@ -32,9 +38,40 @@ export function AdminExamTable({
   basePath = "/admin/ujian",
   createLabel = "Tambah ujian",
   description = "Lihat daftar ujian, mata pelajaran, kelas, dan statusnya.",
+  initialSelectMode = false,
 }: AdminExamTableProps) {
+  const router = useRouter();
+  const [isSelectingExamToEdit, setIsSelectingExamToEdit] = useState(initialSelectMode && data.source === "supabase");
   const previousPage = data.page > 1 ? data.page - 1 : null;
   const nextPage = data.page < data.pageCount ? data.page + 1 : null;
+  const editableExamIds = new Set(data.editableExams.map((exam) => exam.id));
+
+  function openExamEditor(examinationId: string) {
+    if (data.source !== "supabase" || !editableExamIds.has(examinationId)) return;
+    router.push(`${basePath}/${encodeURIComponent(examinationId)}/edit`);
+  }
+
+  function getUnavailableReason(exam: AdminExamListData["items"][number]) {
+    if (basePath === "/guru/ujian" && exam.status === "PUBLISHED") return "Khusus admin";
+    if (exam.attemptCount > 0) return "Ada riwayat siswa";
+    return "Tidak tersedia";
+  }
+
+  function pageHref(page: number) {
+    const params = new URLSearchParams({ page: String(page) });
+    if (isSelectingExamToEdit) params.set("edit", "1");
+    return `${basePath}?${params.toString()}`;
+  }
+
+  function toggleEditSelection() {
+    const nextValue = !isSelectingExamToEdit;
+    setIsSelectingExamToEdit(nextValue);
+    const params = new URLSearchParams(window.location.search);
+    if (nextValue) params.set("edit", "1");
+    else params.delete("edit");
+    const query = params.toString();
+    router.replace(`${basePath}${query ? `?${query}` : ""}`, { scroll: false });
+  }
 
   return (
     <div className="space-y-6">
@@ -48,13 +85,26 @@ export function AdminExamTable({
               {description}
             </p>
           </div>
-          <Link
-            href={`${basePath}/tambah`}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#174a78] px-4 text-sm font-medium text-white hover:bg-[#123d64]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {createLabel}
-          </Link>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={toggleEditSelection}
+              aria-pressed={isSelectingExamToEdit}
+              disabled={!isSelectingExamToEdit && (data.source !== "supabase" || data.editableExams.length === 0)}
+              title={!data.editableExams.length ? "Belum ada ujian yang bisa diedit" : undefined}
+            >
+              {isSelectingExamToEdit ? <X aria-hidden="true" /> : <Pencil aria-hidden="true" />}
+              {isSelectingExamToEdit ? "Batal" : "Edit Ujian"}
+            </Button>
+            <Link
+              href={`${basePath}/tambah`}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#174a78] px-4 text-sm font-medium text-white hover:bg-[#123d64]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {createLabel}
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -79,6 +129,12 @@ export function AdminExamTable({
           </div>
           <Badge variant="secondary">{data.totalCount} ujian</Badge>
         </CardHeader>
+
+        {isSelectingExamToEdit && (
+          <div role="status" className="border-b border-slate-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+            Pilih ujian yang ingin diedit dari daftar. {basePath === "/guru/ujian" ? "Guru hanya dapat memilih draf miliknya." : "Ujian terpublikasi bisa dipilih admin; ujian dengan riwayat siswa dikunci agar jawaban sebelumnya tetap aman."}
+          </div>
+        )}
 
         <CardContent className="p-0">
           {data.items.length === 0 ? (
@@ -114,13 +170,21 @@ export function AdminExamTable({
                       <span>{exam.questionCount} soal · {exam.durationMinutes} menit</span>
                     </div>
                     <div className="mt-3 flex justify-end">
-                      <ExamRowActions
-                        examinationId={exam.id}
-                        title={exam.title}
-                        status={exam.status}
-                        endAt={exam.endAt}
-                        disabled={data.source !== "supabase"}
-                      />
+                      {isSelectingExamToEdit ? (
+                        editableExamIds.has(exam.id) ? (
+                          <Button type="button" size="sm" onClick={() => openExamEditor(exam.id)}>
+                            <Pencil aria-hidden="true" /> Pilih untuk edit
+                          </Button>
+                        ) : <span className="self-center text-xs text-slate-500">{getUnavailableReason(exam)}</span>
+                      ) : (
+                        <ExamRowActions
+                          examinationId={exam.id}
+                          title={exam.title}
+                          status={exam.status}
+                          endAt={exam.endAt}
+                          disabled={data.source !== "supabase"}
+                        />
+                      )}
                     </div>
                   </article>
                 ))}
@@ -145,7 +209,7 @@ export function AdminExamTable({
                       <TableHead className="px-2 xl:px-4">Jadwal</TableHead>
                       <TableHead className="hidden px-2 xl:table-cell xl:px-4">Soal / Durasi</TableHead>
                       <TableHead className="px-2 xl:px-4">Status</TableHead>
-                      <TableHead className="px-2 xl:px-4">Aksi</TableHead>
+                      <TableHead className="px-2 xl:px-4">{isSelectingExamToEdit ? "Pilih ujian" : "Aksi"}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -180,14 +244,24 @@ export function AdminExamTable({
                           </Badge>
                         </TableCell>
                         <TableCell className="px-1 py-3 xl:px-4">
-                          <ExamRowActions
-                            examinationId={exam.id}
-                            title={exam.title}
-                            status={exam.status}
-                            endAt={exam.endAt}
-                            disabled={data.source !== "supabase"}
-                            compact
-                          />
+                          <div className="flex justify-end">
+                            {isSelectingExamToEdit ? (
+                              editableExamIds.has(exam.id) ? (
+                                <Button type="button" size="sm" onClick={() => openExamEditor(exam.id)} className="whitespace-nowrap">
+                                  <Pencil aria-hidden="true" /> Pilih
+                                </Button>
+                              ) : <span className="text-xs text-slate-500">{getUnavailableReason(exam)}</span>
+                            ) : (
+                              <ExamRowActions
+                                examinationId={exam.id}
+                                title={exam.title}
+                                status={exam.status}
+                                endAt={exam.endAt}
+                                disabled={data.source !== "supabase"}
+                                compact
+                              />
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -206,7 +280,7 @@ export function AdminExamTable({
             <div className="flex gap-2">
               {previousPage ? (
                 <Link
-                  href={`${basePath}?page=${previousPage}`}
+                  href={pageHref(previousPage)}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-slate-200 px-3 text-sm text-slate-700 hover:bg-slate-50"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -220,7 +294,7 @@ export function AdminExamTable({
               )}
               {nextPage ? (
                 <Link
-                  href={`${basePath}?page=${nextPage}`}
+                  href={pageHref(nextPage)}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-slate-200 px-3 text-sm text-slate-700 hover:bg-slate-50"
                 >
                   Berikutnya

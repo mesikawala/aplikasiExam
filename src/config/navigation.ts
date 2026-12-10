@@ -13,7 +13,8 @@ export type NavIconName =
   | "play-circle"
   | "award"
   | "graduation-cap"
-  | "shield-alert";
+  | "shield-alert"
+  | "user-round";
 
 export interface SidebarNavItem {
   id: string;
@@ -150,6 +151,20 @@ export const SIDEBAR_NAV_BY_ROLE: Record<UserRole, SidebarNavItem[]> = {
       icon: "award",
       status: "active",
     },
+    {
+      id: "teacher-violations",
+      label: "Pelanggaran",
+      href: "/guru/pelanggaran",
+      icon: "shield-alert",
+      status: "active",
+    },
+    {
+      id: "teacher-profile",
+      label: "Tentang Saya",
+      href: "/guru/tentang-saya",
+      icon: "user-round",
+      status: "active",
+    },
   ],
   STUDENT: [
     {
@@ -157,6 +172,13 @@ export const SIDEBAR_NAV_BY_ROLE: Record<UserRole, SidebarNavItem[]> = {
       label: "Dashboard Siswa",
       href: "/siswa",
       icon: "layout-dashboard",
+      status: "active",
+    },
+    {
+      id: "student-profile",
+      label: "Profil Saya",
+      href: "/siswa/profil",
+      icon: "user-round",
       status: "active",
     },
     {

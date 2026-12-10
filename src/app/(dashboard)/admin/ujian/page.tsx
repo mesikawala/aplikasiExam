@@ -9,7 +9,7 @@ export const metadata = {
 };
 
 interface AdminExamsPageProps {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; edit?: string }>;
 }
 
 async function AdminExamsContent({ searchParams }: AdminExamsPageProps) {
@@ -17,13 +17,11 @@ async function AdminExamsContent({ searchParams }: AdminExamsPageProps) {
   if (!user) redirect("/login");
   if (user.role !== "ADMIN") redirect("/unauthorized");
 
-  const { page } = await searchParams;
+  const { page, edit } = await searchParams;
   const pageNumber = Number(page);
-  const data = await getAdminExamList(
-    Number.isFinite(pageNumber) && pageNumber > 0 ? pageNumber : 1
-  );
+  const data = await getAdminExamList(Number.isFinite(pageNumber) && pageNumber > 0 ? pageNumber : 1);
 
-  return <AdminExamTable data={data} />;
+  return <AdminExamTable data={data} initialSelectMode={edit === "1"} />;
 }
 
 export default function AdminExamsPage({ searchParams }: AdminExamsPageProps) {

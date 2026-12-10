@@ -21,6 +21,7 @@ interface ExamRowActionsProps {
   title: string;
   status: ExamLifecycleStatus;
   endAt?: string;
+  isAdmin?: boolean;
   disabled?: boolean;
   compact?: boolean;
 }
@@ -29,7 +30,7 @@ export function ExamRowActions({
   examinationId,
   title,
   status,
-  endAt,
+  isAdmin = false,
   disabled = false,
   compact = false,
 }: ExamRowActionsProps) {
@@ -37,7 +38,7 @@ export function ExamRowActions({
   const [action, setAction] = useState<ExamAction | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canArchive = Boolean(endAt && Date.parse(endAt) <= Date.now());
+  const canArchive = isAdmin && status === "PUBLISHED";
 
   if (disabled || status === "ARCHIVED") return null;
 
@@ -68,6 +69,7 @@ export function ExamRowActions({
 
   return (
     <>
+      <div className="flex items-center gap-1.5">
       {status === "DRAFT" ? (
         <Button
           type="button"
@@ -94,6 +96,7 @@ export function ExamRowActions({
           <span className={compact ? "hidden xl:inline" : undefined}>Hapus</span>
         </Button>
       ) : null}
+      </div>
 
       <Dialog
         open={action !== null}

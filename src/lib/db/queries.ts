@@ -30,7 +30,9 @@ const ADMIN_EXAM_DEMO_ITEMS: AdminExamListItem[] = [
     scheduleLabel: "Belum dijadwalkan",
     durationMinutes: 60,
     questionCount: 0,
+    attemptCount: 0,
     status: "DRAFT",
+    startAt: "",
   },
   {
     id: "demo-bahasa-indonesia",
@@ -40,7 +42,9 @@ const ADMIN_EXAM_DEMO_ITEMS: AdminExamListItem[] = [
     scheduleLabel: "Belum dijadwalkan",
     durationMinutes: 60,
     questionCount: 0,
+    attemptCount: 0,
     status: "DRAFT",
+    startAt: "",
   },
   {
     id: "demo-bahasa-inggris",
@@ -50,7 +54,9 @@ const ADMIN_EXAM_DEMO_ITEMS: AdminExamListItem[] = [
     scheduleLabel: "Belum dijadwalkan",
     durationMinutes: 60,
     questionCount: 0,
+    attemptCount: 0,
     status: "DRAFT",
+    startAt: "",
   },
   {
     id: "demo-produktif-rpl",
@@ -60,7 +66,9 @@ const ADMIN_EXAM_DEMO_ITEMS: AdminExamListItem[] = [
     scheduleLabel: "Belum dijadwalkan",
     durationMinutes: 90,
     questionCount: 0,
+    attemptCount: 0,
     status: "DRAFT",
+    startAt: "",
   },
   {
     id: "demo-dasar-akuntansi",
@@ -70,7 +78,9 @@ const ADMIN_EXAM_DEMO_ITEMS: AdminExamListItem[] = [
     scheduleLabel: "Belum dijadwalkan",
     durationMinutes: 90,
     questionCount: 0,
+    attemptCount: 0,
     status: "DRAFT",
+    startAt: "",
   },
 ];
 
@@ -81,6 +91,7 @@ function getAdminExamDemoData(page: number): AdminExamListData {
 
   return {
     items: ADMIN_EXAM_DEMO_ITEMS.slice(startIndex, startIndex + ADMIN_EXAM_PAGE_SIZE),
+    editableExams: ADMIN_EXAM_DEMO_ITEMS.filter((exam) => exam.status === "DRAFT").map(({ id, title, subjectName, className, status }) => ({ id, title, subjectName, className, status })),
     totalCount: ADMIN_EXAM_DEMO_ITEMS.length,
     page: safePage,
     pageCount,
@@ -99,23 +110,42 @@ export async function getAdminExamList(page = 1): Promise<AdminExamListData> {
 
   try {
     const activeExamFilter = { status: { not: "ARCHIVED" as const } };
-    const totalCount = await prisma.examination.count({ where: activeExamFilter });
+    const [totalCount, editableRows] = await Promise.all([
+      prisma.examination.count({ where: activeExamFilter }),
+      prisma.examination.findMany({
+        where: {
+          attempts: { none: {} },
+          OR: [
+            { status: "DRAFT" },
+            { status: "PUBLISHED" },
+          ],
+        },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          subject: { select: { name: true } },
+          class: { select: { name: true } },
+        },
+        orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+      }),
+    ]);
     const pageCount = Math.max(1, Math.ceil(totalCount / ADMIN_EXAM_PAGE_SIZE));
     const currentPage = Math.min(safePage, pageCount);
-    const examinations = await prisma.examination.findMany({
+    const pageExaminations = await prisma.examination.findMany({
       where: activeExamFilter,
       skip: (currentPage - 1) * ADMIN_EXAM_PAGE_SIZE,
       take: ADMIN_EXAM_PAGE_SIZE,
       include: {
         subject: true,
         class: true,
-        _count: { select: { questions: true } },
+        _count: { select: { questions: true, attempts: true } },
       },
       orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
     });
 
     return {
-      items: examinations.map((exam) => ({
+      items: pageExaminations.map((exam) => ({
         id: exam.id,
         title: exam.title,
         subjectName: exam.subject.name,
@@ -123,8 +153,17 @@ export async function getAdminExamList(page = 1): Promise<AdminExamListData> {
         scheduleLabel: formatExamSchedule(exam.startAt),
         durationMinutes: exam.durationMinutes,
         questionCount: exam._count.questions,
+        attemptCount: exam._count.attempts,
         status: exam.status,
+        startAt: exam.startAt.toISOString(),
         endAt: exam.endAt.toISOString(),
+      })),
+      editableExams: editableRows.map((exam) => ({
+        id: exam.id,
+        title: exam.title,
+        subjectName: exam.subject.name,
+        className: exam.class?.name ?? "Semua kelas",
+        status: exam.status,
       })),
       totalCount,
       page: currentPage,
@@ -135,6 +174,7 @@ export async function getAdminExamList(page = 1): Promise<AdminExamListData> {
     console.error("[Queries] Gagal memuat daftar ujian admin:", error);
     return {
       items: [],
+      editableExams: [],
       totalCount: 0,
       page: 1,
       pageCount: 1,
@@ -150,7 +190,7 @@ export async function getTeacherExamList(
   await connection();
 
   if (!isDatabaseConfigured()) {
-    return { items: [], totalCount: 0, page: 1, pageCount: 1, source: "error" };
+    return { items: [], editableExams: [], totalCount: 0, page: 1, pageCount: 1, source: "error" };
   }
 
   try {
@@ -159,7 +199,7 @@ export async function getTeacherExamList(
       select: { id: true },
     });
     if (!teacher) {
-      return { items: [], totalCount: 0, page: 1, pageCount: 1, source: "error" };
+      return { items: [], editableExams: [], totalCount: 0, page: 1, pageCount: 1, source: "error" };
     }
 
     const safePage = Math.max(1, Math.floor(page) || 1);
@@ -167,7 +207,20 @@ export async function getTeacherExamList(
       teacherId: teacher.id,
       status: { not: "ARCHIVED" as const },
     };
-    const totalCount = await prisma.examination.count({ where });
+    const [totalCount, editableRows] = await Promise.all([
+      prisma.examination.count({ where }),
+      prisma.examination.findMany({
+        where: { teacherId: teacher.id, status: "DRAFT", attempts: { none: {} } },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          subject: { select: { name: true } },
+          class: { select: { name: true } },
+        },
+        orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+      }),
+    ]);
     const pageCount = Math.max(1, Math.ceil(totalCount / ADMIN_EXAM_PAGE_SIZE));
     const currentPage = Math.min(safePage, pageCount);
     const examinations = await prisma.examination.findMany({
@@ -177,7 +230,7 @@ export async function getTeacherExamList(
       include: {
         subject: true,
         class: true,
-        _count: { select: { questions: true } },
+        _count: { select: { questions: true, attempts: true } },
       },
       orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
     });
@@ -191,8 +244,17 @@ export async function getTeacherExamList(
         scheduleLabel: formatExamSchedule(exam.startAt),
         durationMinutes: exam.durationMinutes,
         questionCount: exam._count.questions,
+        attemptCount: exam._count.attempts,
         status: exam.status,
+        startAt: exam.startAt.toISOString(),
         endAt: exam.endAt.toISOString(),
+      })),
+      editableExams: editableRows.map((exam) => ({
+        id: exam.id,
+        title: exam.title,
+        subjectName: exam.subject.name,
+        className: exam.class?.name ?? "Semua kelas",
+        status: exam.status,
       })),
       totalCount,
       page: currentPage,
@@ -201,7 +263,7 @@ export async function getTeacherExamList(
     };
   } catch (error) {
     console.error("[Queries] Gagal memuat daftar ujian guru:", error);
-    return { items: [], totalCount: 0, page: 1, pageCount: 1, source: "error" };
+    return { items: [], editableExams: [], totalCount: 0, page: 1, pageCount: 1, source: "error" };
   }
 }
 
@@ -443,6 +505,7 @@ export async function getTeacherDashboardData(
       durationMinutes: exam.durationMinutes,
       scheduleLabel: formatExamSchedule(exam.startAt),
       endAt: exam.endAt.toISOString(),
+      startAt: exam.startAt.toISOString(),
       status: exam.status,
     }));
 

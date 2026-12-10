@@ -33,6 +33,8 @@ export async function POST(request: Request) {
         ? "TEACHER:" + parsed.data.identifier
         : parsed.data.accountType === "STUDENT"
           ? "STUDENT:" + parsed.data.nisn
+          : parsed.data.accountType === "AUTO"
+            ? "LOGIN:" + parsed.data.identifier + ":" + parsed.data.nisn
           : "ADMIN:" + parsed.data.identifier
     );
     const rateStatus = checkLoginRateLimit(rateKey);

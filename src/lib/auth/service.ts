@@ -4,6 +4,46 @@ import { verifyPassword } from "@/lib/auth/password";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import type { AuthResult, SessionUser, UserRole } from "@/types/auth";
 
+async function authenticateStudent(
+  exactName: string,
+  nisn: string,
+  classToken: string,
+): Promise<AuthResult> {
+  const student = await prisma.student.findUnique({
+    where: { nisn },
+    include: { user: true, class: true },
+  });
+
+  if (!student || !student.user.isActive || student.user.fullName !== exactName) {
+    return { success: false, message: "Nama, NISN, atau token kelas tidak sesuai." };
+  }
+
+  const isTestEnvironment = process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview";
+  const isTestToken = isTestEnvironment && classToken.trim() === "111111";
+  if (!isTestToken) {
+    const tokenHash = student.class.examTokenHash;
+    const expiresAt = student.class.examTokenExpiresAt;
+    if (!tokenHash || !expiresAt || expiresAt.getTime() <= Date.now()) {
+      return { success: false, message: "Token kelas belum dibuat atau sudah kedaluwarsa. Minta token terbaru kepada pengawas." };
+    }
+    if (!await verifyPassword(classToken.trim().toUpperCase(), tokenHash)) {
+      return { success: false, message: "Nama, NISN, atau token kelas tidak sesuai." };
+    }
+  }
+
+  const sessionUser: SessionUser = {
+    id: student.user.id,
+    email: student.user.email,
+    username: student.user.username,
+    fullName: student.user.fullName,
+    role: "STUDENT",
+    identifierLabel: "NISN",
+    identifierValue: student.nisn ?? student.nis,
+    classLabel: student.class.name,
+  };
+  return { success: true, message: "Login berhasil.", user: sessionUser, redirectTo: ROLE_HOME_PATH.STUDENT };
+}
+
 /**
  * Authenticates Admin/Teacher (Nama + Token) or Student (Nama + NISN + Token Kelas).
  */
@@ -11,7 +51,7 @@ export async function authenticateUser(
   identifier: string,
   password: string,
   nisn = "",
-  accountType: "STUDENT" | "TEACHER" | "ADMIN" = "STUDENT"
+  accountType: "STUDENT" | "TEACHER" | "ADMIN" | "AUTO" = "STUDENT"
 ): Promise<AuthResult> {
   const normalizedName = identifier.trim().toLowerCase();
   const exactStudentName = identifier.trim();
@@ -19,79 +59,12 @@ export async function authenticateUser(
 
   if (isDatabaseConfigured()) {
     try {
-      // Jalur Login Siswa: wajib menggunakan Nama + NISN unik + Token Kelas aktif
+      // Jalur login siswa yang telah dikenali secara eksplisit.
       if (accountType === "STUDENT") {
-        const student = await prisma.student.findUnique({
-          where: { nisn: normalizedNisn },
-          include: {
-            user: true,
-            class: true,
-          },
-        });
-
-        if (
-          !student ||
-          !student.user.isActive ||
-          student.user.fullName !== exactStudentName
-        ) {
-          return {
-            success: false,
-            message: "Nama, NISN, atau token kelas tidak sesuai.",
-          };
-        }
-
-        const isTestEnvironment =
-          process.env.NODE_ENV !== "production" ||
-          process.env.VERCEL_ENV === "preview";
-        const isTestToken = isTestEnvironment && password.trim() === "111111";
-
-        if (!isTestToken) {
-          const classTokenHash = student.class.examTokenHash;
-          const classTokenExpiresAt = student.class.examTokenExpiresAt;
-          if (
-            !classTokenHash ||
-            !classTokenExpiresAt ||
-            classTokenExpiresAt.getTime() <= Date.now()
-          ) {
-            return {
-              success: false,
-              message:
-                "Token kelas belum dibuat atau sudah kedaluwarsa. Minta token terbaru kepada pengawas.",
-            };
-          }
-
-          const isTokenValid = await verifyPassword(
-            password.trim().toUpperCase(),
-            classTokenHash
-          );
-          if (!isTokenValid) {
-            return {
-              success: false,
-              message: "Nama, NISN, atau token kelas tidak sesuai.",
-            };
-          }
-        }
-
-        const sessionUser: SessionUser = {
-          id: student.user.id,
-          email: student.user.email,
-          username: student.user.username,
-          fullName: student.user.fullName,
-          role: "STUDENT",
-          identifierLabel: "NISN",
-          identifierValue: student.nisn ?? student.nis,
-          classLabel: student.class.name,
-        };
-
-        return {
-          success: true,
-          message: "Login berhasil.",
-          user: sessionUser,
-          redirectTo: ROLE_HOME_PATH.STUDENT,
-        };
+        return await authenticateStudent(exactStudentName, normalizedNisn, password);
       }
 
-      if (accountType === "TEACHER") {
+      if (accountType === "TEACHER" || accountType === "AUTO") {
         const teacherCandidates = await prisma.user.findMany({
           where: {
             isActive: true,
@@ -110,26 +83,80 @@ export async function authenticateUser(
             break;
           }
         }
-        if (!matchingTeacher?.teacher) {
+        if (matchingTeacher?.teacher) {
+          let classAccessId: string | undefined;
+          let classAccessLabel: string | undefined;
+          let classAccessTokenExpiresAt: string | undefined;
+
+          if (password.trim()) {
+            const activeClassTokens = await prisma.class.findMany({
+              where: {
+                academicYear: { isActive: true },
+                examTokenHash: { not: null },
+                examTokenExpiresAt: { gt: new Date() },
+              },
+              select: {
+                id: true,
+                name: true,
+                examTokenHash: true,
+                examTokenExpiresAt: true,
+              },
+            });
+            let matchedClassToken: (typeof activeClassTokens)[number] | undefined;
+            for (const classToken of activeClassTokens) {
+              if (classToken.examTokenHash && await verifyPassword(password.trim().toUpperCase(), classToken.examTokenHash)) {
+                matchedClassToken = classToken;
+                break;
+              }
+            }
+            if (!matchedClassToken?.examTokenExpiresAt) {
+              if (!activeClassTokens.length) {
+                return { success: false, message: "Token kelas belum dibuat atau sudah kedaluwarsa. Minta token terbaru kepada admin." };
+              }
+              return { success: false, message: "Token kelas tidak sesuai." };
+            }
+            if (!matchedClassToken.examTokenHash) {
+              return { success: false, message: "Token kelas belum dibuat atau sudah kedaluwarsa. Minta token terbaru kepada admin." };
+            }
+            classAccessId = matchedClassToken.id;
+            classAccessLabel = matchedClassToken.name;
+            classAccessTokenExpiresAt = matchedClassToken.examTokenExpiresAt.toISOString();
+          }
+
+          return {
+            success: true,
+            message: "Login guru berhasil.",
+            user: {
+              id: matchingTeacher.id,
+              email: matchingTeacher.email,
+              username: matchingTeacher.username,
+              fullName: matchingTeacher.fullName,
+              role: "TEACHER",
+              identifierLabel: "NUPTK",
+              identifierValue: matchingTeacher.teacher.nuptk ?? "",
+              classAccessId,
+              classAccessLabel,
+              classAccessTokenExpiresAt,
+            },
+            redirectTo: ROLE_HOME_PATH.TEACHER,
+          };
+        }
+        if (accountType === "TEACHER") {
           return { success: false, message: "Nama guru atau token tidak sesuai." };
         }
-        return {
-          success: true,
-          message: "Login guru berhasil.",
-          user: {
-            id: matchingTeacher.id,
-            email: matchingTeacher.email,
-            username: matchingTeacher.username,
-            fullName: matchingTeacher.fullName,
-            role: "TEACHER",
-            identifierLabel: "NUPTK",
-            identifierValue: matchingTeacher.teacher.nuptk ?? "",
-          },
-          redirectTo: ROLE_HOME_PATH.TEACHER,
-        };
       }
 
-      // Jalur Login Admin / Guru: Nama / Username / Email + Token akun
+      // Login umum tetap menyamarkan pilihan peran: server mencocokkan kredensial
+      // guru lebih dulu, lalu mencoba NISN siswa jika token guru tidak cocok.
+      if (accountType === "AUTO") {
+        return await authenticateStudent(exactStudentName, normalizedNisn, password);
+      }
+
+      if (accountType !== "ADMIN") {
+        return { success: false, message: "Nama atau token tidak sesuai." };
+      }
+
+      // Jalur login Admin: Nama / Username / Email + Token akun.
       const staffUser = await prisma.user.findFirst({
         where: {
           isActive: true,
@@ -197,6 +224,10 @@ export async function authenticateUser(
   }
 
   // Mode Fallback Demo (hanya aktif saat DATABASE_URL belum dikonfigurasi)
+  if (accountType === "AUTO") {
+    return { success: false, message: "Login siswa atau guru membutuhkan database sekolah yang aktif. Hubungi admin." };
+  }
+
   if (accountType === "TEACHER") {
     return {
       success: false,

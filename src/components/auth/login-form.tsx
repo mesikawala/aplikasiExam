@@ -22,11 +22,7 @@ export function LoginForm() {
     setServerError(null);
 
     const trimmedNisn = nisn.trim();
-    const accountType = trimmedNisn
-      ? password.trim()
-        ? "STUDENT"
-        : "TEACHER"
-      : "ADMIN";
+    const accountType = trimmedNisn ? "AUTO" : "ADMIN";
     const parsed = loginSchema.safeParse({ accountType, identifier, nisn, password });
     if (!parsed.success) {
       const nextErrors: {

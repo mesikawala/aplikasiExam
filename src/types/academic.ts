@@ -93,6 +93,7 @@ export interface TeacherExamSummary {
   durationMinutes: number;
   scheduleLabel: string;
   endAt?: string;
+  startAt?: string;
   status: ExamLifecycleStatus;
 }
 
@@ -104,12 +105,15 @@ export interface AdminExamListItem {
   scheduleLabel: string;
   durationMinutes: number;
   questionCount: number;
+  attemptCount: number;
   status: ExamLifecycleStatus;
+  startAt: string;
   endAt?: string;
 }
 
 export interface AdminExamListData {
   items: AdminExamListItem[];
+  editableExams: Array<Pick<AdminExamListItem, "id" | "title" | "subjectName" | "className" | "status">>;
   totalCount: number;
   page: number;
   pageCount: number;

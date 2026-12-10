@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const loginSchema = z.object({
-  accountType: z.enum(["STUDENT", "TEACHER", "ADMIN"]),
+  accountType: z.enum(["STUDENT", "TEACHER", "ADMIN", "AUTO"]),
   identifier: z
     .string()
     .trim()
@@ -23,6 +23,15 @@ export const loginSchema = z.object({
   }
   if (value.accountType === "TEACHER" && !/^[a-zA-Z0-9]{6,32}$/.test(value.nisn)) {
     context.addIssue({ code: "custom", path: ["nisn"], message: "Token guru harus berisi 6–32 huruf atau angka." });
+  }
+  if (value.accountType === "TEACHER" && value.password && value.password.length < 6) {
+    context.addIssue({ code: "custom", path: ["password"], message: "Token kelas minimal 6 karakter." });
+  }
+  if (value.accountType === "AUTO" && !/^\d{4,20}$/.test(value.nisn) && !/^[a-zA-Z0-9]{6,32}$/.test(value.nisn)) {
+    context.addIssue({ code: "custom", path: ["nisn"], message: "Isi NISN atau token guru yang valid." });
+  }
+  if (value.accountType === "AUTO" && value.password && value.password.length < 6) {
+    context.addIssue({ code: "custom", path: ["password"], message: "Token kelas minimal 6 karakter." });
   }
   if (value.accountType === "ADMIN" && value.password.length < 6) {
     context.addIssue({ code: "custom", path: ["password"], message: "Token login minimal 6 karakter." });

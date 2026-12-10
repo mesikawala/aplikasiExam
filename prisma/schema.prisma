@@ -243,6 +243,7 @@ model Examination {
   @@index([status])
 }
 
+
 model Question {
   id            String       @id @default(cuid())
   examinationId String
@@ -353,6 +354,7 @@ model ExamViolation {
   resolvedAt    DateTime?
   resolvedById  String?
   adminNote     String?
+  archivedAt    DateTime?
 
   attempt     ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   student     Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)

@@ -13,9 +13,21 @@ interface Props {
   teachers: Array<{ id: string; name: string }>;
   mode?: "ADMIN" | "TEACHER";
   teacherId?: string;
+  examinationId?: string;
+  initialExam?: {
+    title: string;
+    subjectId: string;
+    teacherId: string;
+    grade: "X" | "XI" | "XII";
+    majorCode: "RPL" | "AKL";
+    startDate: string;
+    startTime: string;
+    durationMinutes: number;
+    questions: QuestionDraft[];
+  };
 }
 
-type QuestionDraft = ImportedQuestion & { correctLabel: "A" | "B" | "C" | "D" | null };
+type QuestionDraft = ImportedQuestion & { correctLabel: "A" | "B" | "C" | "D" | "E" | null };
 type UploadResponse = { success: true; questions: ImportedQuestion[]; count: number } | { success: false; message: string };
 
 const selectClassName = "mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#174a78]";
@@ -27,18 +39,20 @@ export function AdminExamCreateForm({
   teachers,
   mode = "ADMIN",
   teacherId: assignedTeacherId,
+  examinationId,
+  initialExam,
 }: Props) {
   const router = useRouter();
-  const [grade, setGrade] = useState<"X" | "XI" | "XII">("X");
-  const [majorCode, setMajorCode] = useState<"RPL" | "AKL">("RPL");
-  const [questions, setQuestions] = useState<QuestionDraft[]>([]);
+  const [grade, setGrade] = useState<"" | "X" | "XI" | "XII">(initialExam?.grade ?? "");
+  const [majorCode, setMajorCode] = useState<"" | "RPL" | "AKL">(initialExam?.majorCode ?? "");
+  const [questions, setQuestions] = useState<QuestionDraft[]>(initialExam?.questions ?? []);
   const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState("");
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
-  const [teacherId, setTeacherId] = useState(assignedTeacherId ?? teachers[0]?.id ?? "");
-  const [startDate, setStartDate] = useState("");
-  const [startTime, setStartTime] = useState("");
-  const [durationMinutes, setDurationMinutes] = useState(60);
+  const [title, setTitle] = useState(initialExam?.title ?? "");
+  const [subjectId, setSubjectId] = useState(initialExam?.subjectId ?? subjects[0]?.id ?? "");
+  const [teacherId, setTeacherId] = useState(initialExam?.teacherId ?? assignedTeacherId ?? teachers[0]?.id ?? "");
+  const [startDate, setStartDate] = useState(initialExam?.startDate ?? "");
+  const [startTime, setStartTime] = useState(initialExam?.startTime ?? "");
+  const [durationMinutes, setDurationMinutes] = useState(initialExam?.durationMinutes ?? 60);
   const [busy, setBusy] = useState<"preview" | "save" | null>(null);
   const [message, setMessage] = useState<{ kind: "error" | "success" | "info"; text: string } | null>(null);
   const startAtLocal = startDate && startTime ? `${startDate}T${startTime}` : "";
@@ -72,22 +86,37 @@ export function AdminExamCreateForm({
     setQuestions((current) => current.map((question, questionIndex) => questionIndex === index ? { ...question, correctLabel } : question));
   }
 
+  function updatePrompt(index: number, prompt: string) {
+    setQuestions((current) => current.map((question, questionIndex) => questionIndex === index ? { ...question, prompt } : question));
+  }
+
+  function updateOptionContent(index: number, label: QuestionDraft["options"][number]["label"], content: string) {
+    setQuestions((current) => current.map((question, questionIndex) => questionIndex === index
+      ? { ...question, options: question.options.map((option) => option.label === label ? { ...option, content } : option) }
+      : question));
+  }
+
   async function saveExam(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     if (!questions.length) {
       setMessage({ kind: "error", text: "Unggah dan periksa file soal terlebih dahulu." });
       return;
     }
-    if (!subjectId || !teacherId || !startDate || !hasValidStartTime) {
-      setMessage({ kind: "error", text: "Lengkapi mapel, guru, tanggal, dan jam 24 jam (contoh: 14:30)." });
+    if (questions.some((question) => !question.prompt.trim() || question.options.some((option) => !option.content.trim()))) {
+      setMessage({ kind: "error", text: "Lengkapi teks soal dan seluruh pilihannya sebelum menyimpan." });
+      return;
+    }
+    if (!subjectId || !teacherId || !grade || !majorCode || !startDate || !hasValidStartTime) {
+      setMessage({ kind: "error", text: "Lengkapi mapel, guru, tingkat, jurusan, tanggal, dan jam 24 jam (contoh: 14:30)." });
       return;
     }
 
     setBusy("save");
     setMessage(null);
     try {
-      const response = await fetch("/api/admin/exams", {
-        method: "POST",
+      const response = await fetch(examinationId ? `/api/admin/exams/${encodeURIComponent(examinationId)}` : "/api/admin/exams", {
+        method: examinationId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title,
@@ -102,6 +131,27 @@ export function AdminExamCreateForm({
       });
       const result = (await response.json()) as { success: boolean; message: string };
       if (!response.ok || !result.success) throw new Error(result.message);
+      if (examinationId) {
+        setMessage({ kind: "success", text: "Perubahan ujian berhasil disimpan." });
+        setBusy(null);
+        router.push(mode === "TEACHER" ? "/guru/ujian" : "/admin/ujian");
+        router.refresh();
+        return;
+      }
+
+      form.reset();
+      setGrade("");
+      setMajorCode("");
+      setQuestions([]);
+      setFile(null);
+      setTitle("");
+      setSubjectId("");
+      setTeacherId(mode === "TEACHER" ? assignedTeacherId ?? "" : "");
+      setStartDate("");
+      setStartTime("");
+      setDurationMinutes(60);
+      setMessage({ kind: "success", text: "Ujian tersimpan. Form sudah dibersihkan untuk ujian berikutnya." });
+      setBusy(null);
       router.push(mode === "TEACHER" ? "/guru/ujian" : "/admin/ujian");
       router.refresh();
     } catch (error) {
@@ -123,8 +173,8 @@ export function AdminExamCreateForm({
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Kembali ke Kelola Ujian
         </Link>
         <div>
-          <h1 className="text-3xl font-medium tracking-tight text-slate-900">Tambah Ujian</h1>
-          <p className="mt-2 text-sm text-slate-600">Unggah DOCX, periksa soal, lalu tentukan kelas dan waktu ujian.</p>
+            <h1 className="text-3xl font-medium tracking-tight text-slate-900">{examinationId ? "Edit Ujian" : "Tambah Ujian"}</h1>
+            <p className="mt-2 text-sm text-slate-600">{examinationId ? "Perbarui informasi, soal, dan kunci jawaban ujian." : "Unggah DOCX, periksa soal, lalu tentukan kelas dan waktu ujian."}</p>
         </div>
       </div>
 
@@ -174,15 +224,15 @@ export function AdminExamCreateForm({
             )}
             <label className="text-sm font-medium text-slate-700">
               Tingkat
-              <select value={grade} onChange={(event) => setGrade(event.target.value as "X" | "XI" | "XII")} className={selectClassName}>
-                <option value="X">Kelas X</option><option value="XI">Kelas XI</option><option value="XII">Kelas XII</option>
+              <select required value={grade} onChange={(event) => setGrade(event.target.value as "" | "X" | "XI" | "XII")} className={selectClassName}>
+                <option value="">Pilih tingkat</option><option value="X">Kelas X</option><option value="XI">Kelas XI</option><option value="XII">Kelas XII</option>
               </select>
               <span className="mt-1 block text-xs font-normal text-slate-500">Ujian ini ditujukan untuk semua siswa di tingkat dan jurusan tersebut.</span>
             </label>
             <label className="text-sm font-medium text-slate-700">
               Jurusan
-              <select value={majorCode} onChange={(event) => setMajorCode(event.target.value as "RPL" | "AKL")} className={selectClassName}>
-                <option value="RPL">RPL</option><option value="AKL">AKL</option>
+              <select required value={majorCode} onChange={(event) => setMajorCode(event.target.value as "" | "RPL" | "AKL")} className={selectClassName}>
+                <option value="">Pilih jurusan</option><option value="RPL">RPL</option><option value="AKL">AKL</option>
               </select>
             </label>
             <label className="text-sm font-medium text-slate-700">
@@ -221,9 +271,9 @@ export function AdminExamCreateForm({
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <h2 className="text-lg font-semibold text-slate-900">File soal</h2>
-          <p className="mt-1 text-sm text-slate-600">Format yang dibaca: soal bernomor dengan empat pilihan A, B, C, dan D.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+          <h2 className="text-lg font-semibold text-slate-900">{examinationId ? "Soal dan jawaban" : "File soal"}</h2>
+          <p className="mt-1 text-sm text-slate-600">{examinationId ? "Ubah teks soal, pilihan, atau kunci jawaban langsung di bawah." : "Format yang dibaca: soal bernomor dengan empat atau lima pilihan (A–E), mengikuti isi file."}</p>
+          {!examinationId && <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
             <label className="text-sm font-medium text-slate-700">
               Dokumen DOCX
               <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setQuestions([]); setMessage(null); }} className="mt-1 block min-h-10 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1 file:text-sm file:font-medium file:text-slate-700" />
@@ -232,19 +282,31 @@ export function AdminExamCreateForm({
               {busy === "preview" ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileUp className="h-4 w-4" aria-hidden="true" />}
               Baca dan pratinjau
             </button>
-          </div>
+          </div>}
           {message && <p role={message.kind === "error" ? "alert" : "status"} className={`mt-4 rounded-lg px-3 py-2 text-sm ${message.kind === "error" ? "bg-red-50 text-red-800" : message.kind === "success" ? "bg-emerald-50 text-emerald-800" : "bg-slate-50 text-slate-700"}`}>{message.text}</p>}
 
           {questions.length > 0 && (
             <div className="mt-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
-                <div><h3 className="font-medium text-slate-900">Pratinjau {questions.length} soal</h3><p className="mt-1 text-xs text-slate-500">Kunci jawaban pada file contoh tidak tersedia. Tandai jawaban benar bila sudah diketahui; yang kosong tetap tersimpan sebagai draf.</p></div>
+                <div><h3 className="font-medium text-slate-900">Periksa dan edit {questions.length} soal</h3><p className="mt-1 text-xs text-slate-500">Klik kolom soal atau pilihan untuk memperbaiki teks. Kunci jawaban dipilih terpisah dan boleh dikosongkan untuk draf.</p></div>
               </div>
               <div className="max-h-[32rem] space-y-3 overflow-auto pr-1">
                 {questions.map((question, index) => (
                   <article key={index} className="rounded-lg border border-slate-200 p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <p className="text-sm font-medium leading-6 text-slate-900"><span className="mr-2 text-slate-500">{index + 1}.</span>{question.prompt}</p>
+                      <label className="min-w-0 flex-1 text-xs font-medium text-slate-600">
+                        Soal {index + 1}
+                        <textarea
+                          required
+                          minLength={1}
+                          maxLength={10_000}
+                          rows={2}
+                          aria-label={`Teks soal ${index + 1}`}
+                          value={question.prompt}
+                          onChange={(event) => updatePrompt(index, event.target.value)}
+                          className="mt-1 w-full resize-y rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium leading-6 text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#174a78]"
+                        />
+                      </label>
                       <label className="shrink-0 text-xs font-medium text-slate-600">
                         Kunci (opsional)
                         <select value={question.correctLabel ?? ""} onChange={(event) => updateCorrectLabel(index, event.target.value)} className="mt-1 h-9 min-w-36 rounded-md border border-slate-300 bg-white px-2 text-sm">
@@ -252,9 +314,23 @@ export function AdminExamCreateForm({
                         </select>
                       </label>
                     </div>
-                    <ol className="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
-                      {question.options.map((option) => <li key={option.label}><span className="mr-2 font-medium text-slate-800">{option.label}.</span>{option.content}</li>)}
-                    </ol>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {question.options.map((option) => (
+                        <label key={option.label} className="text-xs font-medium text-slate-600">
+                          Pilihan {option.label}
+                          <textarea
+                            required
+                            minLength={1}
+                            maxLength={5_000}
+                            rows={2}
+                            aria-label={`Pilihan ${option.label} soal ${index + 1}`}
+                            value={option.content}
+                            onChange={(event) => updateOptionContent(index, option.label, event.target.value)}
+                            className="mt-1 w-full resize-y rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#174a78]"
+                          />
+                        </label>
+                      ))}
+                    </div>
                   </article>
                 ))}
               </div>
@@ -266,7 +342,7 @@ export function AdminExamCreateForm({
           <Link href={mode === "TEACHER" ? "/guru/ujian" : "/admin/ujian"} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Batal</Link>
           <button type="submit" disabled={!canSave || !questions.length || busy !== null} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#174a78] px-5 text-sm font-medium text-white hover:bg-[#123d64] disabled:cursor-not-allowed disabled:opacity-50">
             {busy === "save" && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            Simpan sebagai draf
+            {examinationId ? "Simpan Perubahan" : "Simpan sebagai draf"}
           </button>
         </div>
       </form>
