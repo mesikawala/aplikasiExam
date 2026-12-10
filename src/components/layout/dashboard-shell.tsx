@@ -45,28 +45,26 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
   }, [user.role]);
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex h-dvh overflow-hidden bg-white">
       {user.role === "STUDENT" && <StudentAntiViolationGuard />}
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:block">
-        <div className="sticky top-0 h-screen">
-          <AppSidebar user={user} />
-        </div>
+      <aside className="hidden w-64 shrink-0 bg-[#174a78] lg:block">
+        <AppSidebar user={user} />
       </aside>
 
       {/* Mobile Sidebar Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-slate-900/50"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-white shadow-xl">
+          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col overflow-hidden rounded-r-3xl bg-[#174a78] shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
-              className="absolute right-3 top-3.5 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              className="absolute right-3 top-3.5 z-10 rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
               aria-label="Tutup menu sidebar"
             >
               <X className="h-5 w-5" />
@@ -80,9 +78,9 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
       )}
 
       {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white">
         <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-6xl space-y-6">{children}</div>
         </main>
       </div>

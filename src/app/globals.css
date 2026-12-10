@@ -69,3 +69,12 @@ body {
   background: #d7e5f0;
   color: #17364e;
 }
+
+@keyframes nav-highlight-in {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}

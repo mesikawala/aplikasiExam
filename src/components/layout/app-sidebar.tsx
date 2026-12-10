@@ -21,6 +21,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -76,6 +77,17 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
       ? items.filter((item) => item.status !== "upcoming")
       : items;
 
+  const initials = user.fullName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+  const profileSubtitle =
+    user.role === "ADMIN"
+      ? "Admin"
+      : `${user.identifierLabel}: ${user.identifierValue}`;
+
   const handleLogout = async () => {
     setIsLoggingOut(true);
     try {
@@ -91,20 +103,20 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
   };
 
   return (
-    <div className="flex h-full flex-col bg-white">
-      <div className="flex h-16 items-center gap-2.5 border-b border-slate-200 px-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#174a78] text-white">
+    <div className="flex h-full flex-col bg-[#174a78] text-white">
+      <div className="flex h-16 items-center gap-2.5 border-b border-white/10 px-5">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-white">
           <GraduationCap className="h-5 w-5" />
         </div>
         <div className="flex flex-col">
-          <span className="text-base font-medium leading-none text-slate-900">
+          <span className="text-base font-semibold leading-none text-white">
             EduTest
           </span>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-4">
-        <p className="mb-2 px-3 text-xs font-medium text-slate-500">
+      <div className="flex-1 overflow-y-auto py-4 pl-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wide text-white/50">
           Menu
         </p>
         <nav className="space-y-1" aria-label="Menu dashboard">
@@ -118,16 +130,16 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
                   key={item.id}
                   type="button"
                   onClick={() => setSelectedUpcoming(item)}
-                  className="flex min-h-9 w-full cursor-pointer items-center justify-between rounded-lg px-3 text-left text-sm font-medium text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700"
+                  className="flex min-h-9 w-full cursor-pointer items-center justify-between rounded-l-2xl pl-3 pr-4 text-left text-sm font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white"
                   title={item.phaseNote}
                 >
                   <span className="flex items-center gap-2.5 truncate">
-                    <Icon className="h-4 w-4 shrink-0 text-slate-400" />
+                    <Icon className="h-4 w-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  <Badge variant="muted" className="ml-2 shrink-0 px-1.5 py-0 text-[10px]">
+                  <span className="ml-2 shrink-0 rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-medium text-white">
                     Segera
-                  </Badge>
+                  </span>
                 </button>
               );
             }
@@ -138,45 +150,49 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
                 href={item.href}
                 onClick={onNavigate}
                 className={cn(
-                  "flex min-h-9 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-colors",
+                  "relative flex min-h-9 items-center gap-2.5 rounded-l-2xl pl-3 pr-4 text-sm font-medium transition-colors",
                   isActive
-                    ? "border border-slate-200 bg-[#edf2f5] text-[#174a78]"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-[#174a78]"
+                    ? "text-[#174a78]"
+                    : "text-white/75 hover:bg-white/10 hover:text-white"
                 )}
               >
-                <Icon
-                  className={cn(
-                    "h-4 w-4 shrink-0",
-                    isActive ? "text-[#174a78]" : "text-slate-500"
-                  )}
-                />
-                <span className="truncate">{item.label}</span>
+                {isActive && (
+                  <span
+                    aria-hidden
+                    className="absolute inset-y-0 left-0 right-0 z-0 origin-right rounded-l-2xl bg-white motion-safe:animate-[nav-highlight-in_260ms_ease-out]"
+                  />
+                )}
+                <Icon className="relative z-10 h-4 w-4 shrink-0" />
+                <span className="relative z-10 truncate">{item.label}</span>
               </Link>
             );
           })}
         </nav>
       </div>
 
-      <Separator />
+      <Separator className="bg-white/10" />
 
-      <div className="p-4 space-y-3">
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <p className="truncate text-xs font-semibold text-slate-900">
-            {user.fullName}
-          </p>
-          {user.role === "ADMIN" ? (
-            <p className="mt-0.5 truncate text-[11px] font-medium text-emerald-700">
-              Admin
-            </p>
-          ) : (
-            <p className="mt-0.5 truncate text-[11px] text-slate-500">
-              {user.identifierLabel}: {user.identifierValue}
-            </p>
-          )}
+      <div className="space-y-3 p-4">
+        <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+          <div className="flex items-center gap-3">
+            <Avatar className="h-9 w-9 border-2 border-white/20">
+              <AvatarFallback className="bg-white/15 text-xs font-semibold text-white">
+                {initials || "?"}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-white">
+                {user.fullName}
+              </p>
+              <p className="truncate text-[11px] text-white/60">
+                {profileSubtitle}
+              </p>
+            </div>
+          </div>
           {user.classLabel && (
-            <Badge variant="secondary" className="mt-2 text-[10px]">
+            <span className="mt-2 inline-block rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-medium text-white">
               Kelas {user.classLabel}
-            </Badge>
+            </span>
           )}
         </div>
 
@@ -184,7 +200,7 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
           type="button"
           variant="outline"
           size="sm"
-          className="w-full justify-start text-slate-700 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+          className="w-full justify-start border-white/20 bg-transparent text-white hover:border-white/30 hover:bg-white/10 hover:text-white"
           onClick={handleLogout}
           disabled={isLoggingOut}
         >
@@ -223,4 +239,3 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
     </div>
   );
 }
-

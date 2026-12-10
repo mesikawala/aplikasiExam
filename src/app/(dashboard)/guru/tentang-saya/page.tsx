@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { getCurrentSession } from "@/lib/auth/session";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 
@@ -38,26 +39,36 @@ async function TeacherProfileContent() {
 
   const subjects = teacher.subjects.map(({ subject }) => subject.name);
   const homerooms = teacher.homeroomClasses.map(({ name }) => name);
+  const displayName = teacher.fullName?.trim() || session.fullName;
+  const initials = displayName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
 
   return (
     <div className="space-y-6">
       <header>
         <p className="text-sm font-medium text-[#174a78]">Akun guru</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">Tentang Saya</h1>
-        <p className="mt-2 text-sm text-slate-600">Informasi profil guru yang tercatat di EduTest.</p>
       </header>
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-4">
+          <Avatar className="h-12 w-12">
+            <AvatarFallback className="bg-[#174a78]/10 text-base font-semibold text-[#174a78]">
+              {initials || "?"}
+            </AvatarFallback>
+          </Avatar>
           <div>
             <h2 className="font-semibold text-slate-950">Data guru</h2>
             <p className="mt-1 text-sm text-slate-500">Hubungi admin sekolah jika ada data yang perlu diperbarui.</p>
           </div>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">Hanya dapat dilihat</span>
         </div>
 
         <dl className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-          <ProfileField label="Nama lengkap" value={teacher.fullName?.trim() || session.fullName} />
+          <ProfileField label="Nama lengkap" value={displayName} />
           <ProfileField label="NUPTK" value={teacher.nuptk || "Belum diisi"} />
           <ProfileField label="Email akun" value={session.email || "Belum tersedia"} />
           <ProfileField label="Nomor telepon" value={teacher.phone || "Belum diisi"} />

@@ -8,7 +8,7 @@ interface TopbarProps {
 
 export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center border-b border-slate-200 bg-white px-4 sm:px-6 lg:hidden">
+    <header className="flex h-16 items-center border-b border-slate-200 bg-white px-4 sm:px-6 lg:hidden">
       <button
         type="button"
         onClick={onOpenMobileMenu}

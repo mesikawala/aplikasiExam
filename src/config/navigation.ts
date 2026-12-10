@@ -175,13 +175,6 @@ export const SIDEBAR_NAV_BY_ROLE: Record<UserRole, SidebarNavItem[]> = {
       status: "active",
     },
     {
-      id: "student-profile",
-      label: "Profil Saya",
-      href: "/siswa/profil",
-      icon: "user-round",
-      status: "active",
-    },
-    {
       id: "student-schedule",
       label: "Jadwal Ujian",
       href: "/siswa/jadwal",
@@ -208,6 +201,13 @@ export const SIDEBAR_NAV_BY_ROLE: Record<UserRole, SidebarNavItem[]> = {
       label: "Hasil Ujian",
       href: "/siswa/hasil-ujian",
       icon: "award",
+      status: "active",
+    },
+    {
+      id: "student-profile",
+      label: "Profil Saya",
+      href: "/siswa/profil",
+      icon: "user-round",
       status: "active",
     },
   ],
