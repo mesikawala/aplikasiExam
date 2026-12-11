@@ -229,23 +229,29 @@ export async function PUT(request: Request, { params }: RouteContext) {
         teacherId = teacher.id;
       }
 
-      const major = await tx.major.upsert({
-        where: { code: input.majorCode },
-        update: {},
-        create: { code: input.majorCode, name: MAJOR_NAMES[input.majorCode] },
-      });
-      const className = `${input.grade} ${input.majorCode}`;
-      const classRecord = await tx.class.upsert({
-        where: { name_academicYearId: { name: className, academicYearId: current.academicYearId } },
-        update: { majorId: major.id, gradeLevel: GRADE_TO_LEVEL[input.grade] },
-        create: {
-          name: className,
-          gradeLevel: GRADE_TO_LEVEL[input.grade],
-          majorId: major.id,
-          academicYearId: current.academicYearId,
-        },
-        select: { id: true },
-      });
+      const targetClassRecords = [];
+      for (const majorCode of input.majorCodes) {
+        const major = await tx.major.upsert({
+          where: { code: majorCode },
+          update: {},
+          create: { code: majorCode, name: MAJOR_NAMES[majorCode] },
+        });
+        const className = `${input.grade} ${majorCode}`;
+        const classRecord = await tx.class.upsert({
+          where: { name_academicYearId: { name: className, academicYearId: current.academicYearId } },
+          update: { majorId: major.id, gradeLevel: GRADE_TO_LEVEL[input.grade] },
+          create: {
+            name: className,
+            gradeLevel: GRADE_TO_LEVEL[input.grade],
+            majorId: major.id,
+            academicYearId: current.academicYearId,
+          },
+          select: { id: true },
+        });
+        targetClassRecords.push(classRecord);
+      }
+
+      await tx.examinationTarget.deleteMany({ where: { examinationId: current.id } });
 
       await tx.question.deleteMany({ where: { examinationId: current.id } });
       const updated = await tx.examination.update({
@@ -254,7 +260,10 @@ export async function PUT(request: Request, { params }: RouteContext) {
           title: input.title,
           subjectId: subject.id,
           teacherId,
-          classId: classRecord.id,
+          classId: targetClassRecords[0].id,
+          targetClasses: {
+            create: targetClassRecords.map(({ id }) => ({ classId: id })),
+          },
           durationMinutes: input.durationMinutes,
           startAt,
           endAt,
@@ -276,7 +285,11 @@ export async function PUT(request: Request, { params }: RouteContext) {
         select: { id: true, title: true, status: true },
       });
       return updated;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      maxWait: 10_000,
+      timeout: 20_000,
+    });
 
     return NextResponse.json({ success: true, message: "Perubahan ujian berhasil disimpan.", examination }, { headers: { "Cache-Control": "no-store, private" } });
   } catch (error) {
@@ -295,6 +308,9 @@ export async function PUT(request: Request, { params }: RouteContext) {
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       return NextResponse.json({ success: false, message: "Ujian sedang berubah atau ada siswa yang baru mulai. Muat ulang, lalu coba lagi." }, { status: 409 });
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2028") {
+      return NextResponse.json({ success: false, message: "Koneksi database mengakhiri transaksi sebelum selesai. Coba simpan kembali; jika berulang, periksa log server untuk detail Prisma." }, { status: 503 });
     }
     console.error("[AdminExamsPUT] Gagal mengedit ujian:", error);
     return NextResponse.json({ success: false, message: "Perubahan ujian belum berhasil disimpan. Periksa koneksi database." }, { status: 500 });

@@ -9,6 +9,7 @@ interface TeacherRowActionsProps {
   teacher: {
     id: string;
     fullName: string;
+    email: string;
     nuptk: string;
     phone: string;
     subjectIds: string[];

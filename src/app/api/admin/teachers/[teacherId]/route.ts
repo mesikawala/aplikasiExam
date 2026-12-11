@@ -94,8 +94,14 @@ export async function PATCH(request: Request, context: RouteContext) {
         { status: 404 }
       );
     }
+    if (parsed.data.email && !teacher.userId) {
+      return NextResponse.json(
+        { success: false, message: "Akun login guru belum terhubung, jadi email tidak dapat disimpan." },
+        { status: 409 }
+      );
+    }
 
-    const { fullName, nuptk, phone, subjectIds, classId } = parsed.data;
+    const { fullName, email: suppliedEmail, nuptk, phone, subjectIds, classId } = parsed.data;
     const uniqueSubjectIds = [...new Set(subjectIds)];
     if (uniqueSubjectIds.length !== subjectIds.length) {
       return NextResponse.json(
@@ -139,6 +145,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const safeIdentity = nuptk.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const email = suppliedEmail || `guru.${safeIdentity}@edutest.sch.id`;
     await prisma.teacher.update({
       where: { id: teacherId },
       data: {
@@ -151,7 +158,7 @@ export async function PATCH(request: Request, context: RouteContext) {
                 update: {
                   fullName,
                   username: nuptk.toLowerCase(),
-                  email: `guru.${safeIdentity}@edutest.sch.id`,
+                  email,
                 },
               },
             }
@@ -182,7 +189,12 @@ export async function PATCH(request: Request, context: RouteContext) {
       error.code === "P2002"
     ) {
       return NextResponse.json(
-        { success: false, message: "NUPTK tersebut sudah terdaftar." },
+        {
+          success: false,
+          message: String(error.meta?.target ?? "").includes("email")
+            ? "Email tersebut sudah digunakan akun lain."
+            : "NUPTK tersebut sudah terdaftar.",
+        },
         { status: 409 }
       );
     }

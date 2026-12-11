@@ -32,7 +32,7 @@ async function AdminTeachersContent() {
           fullName: true,
           nuptk: true,
           phone: true,
-          user: { select: { fullName: true } },
+          user: { select: { fullName: true, email: true } },
           subjects: { select: { subjectId: true, subject: { select: { name: true } } } },
           homeroomClasses: { select: { id: true, name: true } },
         },
@@ -55,6 +55,11 @@ async function AdminTeachersContent() {
         teachers={teacherRecords.map((teacher) => ({
           id: teacher.id,
           fullName: teacher.fullName ?? teacher.user?.fullName ?? "Nama belum diisi",
+          email: teacher.user?.email && teacher.nuptk
+            ? teacher.user.email === `guru.${teacher.nuptk.toLowerCase().replace(/[^a-z0-9]/g, "")}@edutest.sch.id`
+              ? ""
+              : teacher.user.email
+            : teacher.user?.email ?? "",
           nuptk: teacher.nuptk,
           phone: teacher.phone ?? "",
           subjectIds: teacher.subjects.map((item) => item.subjectId),

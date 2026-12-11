@@ -36,6 +36,9 @@ async function authenticateStudent(
     email: student.user.email,
     username: student.user.username,
     fullName: student.user.fullName,
+    avatarUrl: student.user.avatarUrl
+      ? `/api/profile/avatar?v=${student.user.updatedAt.getTime()}`
+      : null,
     role: "STUDENT",
     identifierLabel: "NISN",
     identifierValue: student.nisn ?? student.nis,
@@ -131,6 +134,9 @@ export async function authenticateUser(
               email: matchingTeacher.email,
               username: matchingTeacher.username,
               fullName: matchingTeacher.fullName,
+              avatarUrl: matchingTeacher.avatarUrl
+                ? `/api/profile/avatar?v=${matchingTeacher.updatedAt.getTime()}`
+                : null,
               role: "TEACHER",
               identifierLabel: "NUPTK",
               identifierValue: matchingTeacher.teacher.nuptk ?? "",
@@ -202,6 +208,9 @@ export async function authenticateUser(
         email: staffUser.email,
         username: staffUser.username,
         fullName: staffUser.fullName,
+        avatarUrl: staffUser.avatarUrl
+          ? `/api/profile/avatar?v=${staffUser.updatedAt.getTime()}`
+          : null,
         role,
         identifierLabel,
         identifierValue,

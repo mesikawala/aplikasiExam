@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/auth/session";
+import { PASSING_SCORE } from "@/config/grading";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 
 type RouteContext = {
@@ -50,7 +51,6 @@ async function finalizeAttempt(attemptId: string) {
       },
       examination: {
         select: {
-          passingScore: true,
           questions: { select: { points: true } },
         },
       },
@@ -81,7 +81,7 @@ async function finalizeAttempt(attemptId: string) {
       totalScore,
       maxScore,
       percentage,
-      isPassed: percentage >= attempt.examination.passingScore,
+      isPassed: percentage >= PASSING_SCORE,
       isPublished: false,
       gradedAt: now,
     },
@@ -89,9 +89,14 @@ async function finalizeAttempt(attemptId: string) {
       totalScore,
       maxScore,
       percentage,
-      isPassed: percentage >= attempt.examination.passingScore,
+      isPassed: percentage >= PASSING_SCORE,
       gradedAt: now,
     },
+  });
+
+  await prisma.examination.updateMany({
+    where: { id: attempt.examinationId },
+    data: { resultsExportedAt: null },
   });
 
   await prisma.examAttempt.updateMany({
@@ -144,6 +149,7 @@ export async function POST(request: Request, context: RouteContext) {
             select: { fullName: true, user: { select: { fullName: true } } },
           },
           class: { select: { gradeLevel: true, majorId: true } },
+          targetClasses: { select: { class: { select: { gradeLevel: true, majorId: true } } } },
           questions: {
             orderBy: { orderIndex: "asc" },
             select: {
@@ -165,15 +171,19 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     const studentMajorId = student.class.majorId ?? student.majorId;
-    const isAssigned =
-      exam.classId === null ||
-      exam.classId === student.classId ||
-      Boolean(
-        exam.class &&
-          studentMajorId &&
-          exam.class.gradeLevel === student.class.gradeLevel &&
-          exam.class.majorId === studentMajorId
-      );
+    const isAssigned = exam.targetClasses.length
+      ? exam.targetClasses.some((target) =>
+          target.class.gradeLevel === student.class.gradeLevel &&
+          target.class.majorId === studentMajorId
+        )
+      : exam.classId === null ||
+        exam.classId === student.classId ||
+        Boolean(
+          exam.class &&
+            studentMajorId &&
+            exam.class.gradeLevel === student.class.gradeLevel &&
+            exam.class.majorId === studentMajorId
+        );
     if (!isAssigned) {
       return privateJson({ success: false, message: "Ujian ini tidak ditujukan untuk kelasmu." }, 403);
     }

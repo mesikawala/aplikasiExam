@@ -1,11 +1,21 @@
 import { connection } from "next/server";
 import { Prisma } from "@prisma/client";
+import { PASSING_SCORE } from "@/config/grading";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 import type { UserRole } from "@/types/auth";
 import type { ExamResultsDashboardData, StudentResultsPageData } from "@/types/exam-results";
 
 const PAGE_SIZE = 20;
 const EXAM_LIST_PAGE_SIZE = 18;
+
+function getExamTargetClassName(exam: {
+  class?: { name: string } | null;
+  targetClasses?: Array<{ class: { name: string } }>;
+}) {
+  const names = exam.targetClasses?.map(({ class: targetClass }) => targetClass.name) ?? [];
+  if (names.length) return [...new Set(names)].join(", ");
+  return exam.class?.name ?? "Semua kelas";
+}
 
 export async function getExamResultsDashboard(
   role: Extract<UserRole, "ADMIN" | "TEACHER">,
@@ -71,6 +81,8 @@ export async function getExamResultsDashboard(
         subjectId: true,
         subject: { select: { id: true, name: true } },
         class: { select: { name: true, gradeLevel: true } },
+        targetClasses: { select: { class: { select: { name: true, gradeLevel: true } } } },
+        resultsExportedAt: true,
         _count: { select: { questions: true } },
       },
     });
@@ -89,10 +101,14 @@ export async function getExamResultsDashboard(
       title: exam.title,
       subjectId: exam.subjectId,
       subjectName: exam.subject.name,
-      className: exam.class?.name ?? "Semua kelas",
+      className: getExamTargetClassName(exam),
       gradeLevel: exam.class?.gradeLevel ?? null,
       startAt: exam.startAt.toISOString(),
       questionCount: exam._count.questions,
+      resultsExportedAt: exam.resultsExportedAt?.toISOString() ?? null,
+      canDeleteResults: Boolean(
+        exam.resultsExportedAt && exam.startAt.getTime() + 3 * 24 * 60 * 60 * 1000 <= Date.now()
+      ),
     }));
 
     if (!selected) {
@@ -101,7 +117,7 @@ export async function getExamResultsDashboard(
 
     const requestedAttemptPage = Math.max(1, Math.floor(requestedPage) || 1);
     const findAttempts = (skip: number) => prisma.examAttempt.findMany({
-      where: { examinationId: selected.id, status: { in: ["SUBMITTED", "GRADED"] } },
+      where: { examinationId: selected.id, status: { in: ["SUBMITTED", "GRADED"] }, resultsClearedAt: null },
       orderBy: [{ submittedAt: "desc" }, { createdAt: "desc" }],
       skip,
       take: PAGE_SIZE,
@@ -122,7 +138,7 @@ export async function getExamResultsDashboard(
     });
     const [totalCount, publishedCount, requestedAttempts] = await Promise.all([
       prisma.examAttempt.count({
-        where: { examinationId: selected.id, status: { in: ["SUBMITTED", "GRADED"] } },
+        where: { examinationId: selected.id, status: { in: ["SUBMITTED", "GRADED"] }, resultsClearedAt: null },
       }),
       prisma.result.count({ where: { examinationId: selected.id, isPublished: true } }),
       findAttempts((requestedAttemptPage - 1) * PAGE_SIZE),
@@ -150,10 +166,14 @@ export async function getExamResultsDashboard(
         title: selected.title,
         subjectId: selected.subjectId,
         subjectName: selected.subject.name,
-        className: selected.class?.name ?? "Semua kelas",
+        className: getExamTargetClassName(selected),
         gradeLevel: selected.class?.gradeLevel ?? null,
         startAt: selected.startAt.toISOString(),
         questionCount: selected._count.questions,
+        resultsExportedAt: selected.resultsExportedAt?.toISOString() ?? null,
+        canDeleteResults: Boolean(
+          selected.resultsExportedAt && selected.startAt.getTime() + 3 * 24 * 60 * 60 * 1000 <= Date.now()
+        ),
       },
       attempts: submittedAttempts.map((attempt) => ({
         id: attempt.id,
@@ -224,7 +244,7 @@ export async function getStudentPublishedResults(
         maxScore: true,
         percentage: true,
         isPassed: true,
-        examination: { select: { title: true, subject: { select: { name: true } }, class: { select: { name: true } } } },
+        examination: { select: { title: true, subject: { select: { name: true } }, class: { select: { name: true } }, targetClasses: { select: { class: { select: { name: true } } } } } },
         attempt: { select: { submittedAt: true } },
       },
     });
@@ -235,12 +255,12 @@ export async function getStudentPublishedResults(
         examinationId: result.examinationId,
         title: result.examination.title,
         subjectName: result.examination.subject.name,
-        className: result.examination.class?.name ?? "Semua kelas",
+        className: getExamTargetClassName(result.examination),
         submittedAt: result.attempt.submittedAt?.toISOString() ?? null,
         totalScore: result.totalScore,
         maxScore: result.maxScore,
         percentage: result.percentage,
-        isPassed: result.isPassed,
+        isPassed: result.percentage >= PASSING_SCORE,
       })),
       page,
       pageCount,

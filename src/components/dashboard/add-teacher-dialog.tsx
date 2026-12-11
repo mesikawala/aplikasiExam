@@ -23,7 +23,7 @@ interface AddTeacherDialogProps {
   disabled?: boolean;
 }
 
-type FieldName = "fullName" | "nuptk" | "phone" | "subjectIds" | "classId" | "token";
+type FieldName = "fullName" | "email" | "nuptk" | "phone" | "subjectIds" | "classId" | "token";
 type FieldErrors = Partial<Record<FieldName, string>>;
 
 export function AddTeacherDialog({
@@ -32,8 +32,12 @@ export function AddTeacherDialog({
   disabled = false,
 }: AddTeacherDialogProps) {
   const router = useRouter();
+  const homeroomClasses = classes.filter((item) =>
+    /^(X|XI|XII)\s+(RPL|AKL)$/i.test(item.name.trim())
+  );
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
   const [nuptk, setNuptk] = useState("");
   const [phone, setPhone] = useState("");
   const [token, setToken] = useState("");
@@ -47,6 +51,7 @@ export function AddTeacherDialog({
 
   const resetForm = () => {
     setFullName("");
+    setEmail("");
     setNuptk("");
     setPhone("");
     setToken("");
@@ -96,6 +101,7 @@ export function AddTeacherDialog({
     setServerError(null);
     const parsed = createTeacherSchema.safeParse({
       fullName,
+      email,
       nuptk,
       phone,
       subjectIds,
@@ -194,6 +200,19 @@ export function AddTeacherDialog({
                   {errors.fullName && <p className="text-xs text-red-600">{errors.fullName}</p>}
                 </div>
 
+                <div className="space-y-1.5">
+                  <Label htmlFor="teacher-email">Email (opsional)</Label>
+                  <Input
+                    id="teacher-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="nama@contoh.com"
+                  />
+                  {errors.email && <p className="text-xs text-red-600">{errors.email}</p>}
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="teacher-nuptk">NUPTK</Label>
@@ -272,12 +291,12 @@ export function AddTeacherDialog({
                     className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                   >
                     <option value="">Tidak ditentukan</option>
-                    {classes.map((item) => (
+                    {homeroomClasses.map((item) => (
                       <option key={item.id} value={item.id}>{item.name}</option>
                     ))}
                   </select>
-                  {classes.length === 0 && (
-                    <p className="text-xs text-slate-500">Belum ada kelas pada tahun ajaran aktif.</p>
+                  {homeroomClasses.length === 0 && (
+                    <p className="text-xs text-slate-500">Belum ada kelas RPL atau AKL pada tahun ajaran aktif.</p>
                   )}
                 </div>
 

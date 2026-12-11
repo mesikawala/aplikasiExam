@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Check, Clipboard, Eye, Loader2, RotateCcw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import { teacherProfileSchema } from "@/lib/validations/teacher";
 interface TeacherForEdit {
   id: string;
   fullName: string;
+  email: string;
   nuptk: string;
   phone: string;
   subjectIds: string[];
@@ -34,7 +35,7 @@ interface EditTeacherDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-type FieldName = "fullName" | "nuptk" | "phone" | "subjectIds" | "classId";
+type FieldName = "fullName" | "email" | "nuptk" | "phone" | "subjectIds" | "classId";
 type FieldErrors = Partial<Record<FieldName, string>>;
 
 export function EditTeacherDialog({
@@ -45,7 +46,12 @@ export function EditTeacherDialog({
   onOpenChange,
 }: EditTeacherDialogProps) {
   const router = useRouter();
+  const homeroomClasses = useMemo(
+    () => classes.filter((item) => /^(X|XI|XII)\s+(RPL|AKL)$/i.test(item.name.trim())),
+    [classes]
+  );
   const [fullName, setFullName] = useState(teacher.fullName);
+  const [email, setEmail] = useState(teacher.email);
   const [nuptk, setNuptk] = useState(teacher.nuptk);
   const [phone, setPhone] = useState(teacher.phone);
   const [subjectIds, setSubjectIds] = useState(teacher.subjectIds);
@@ -63,6 +69,7 @@ export function EditTeacherDialog({
   useEffect(() => {
     if (!open) return;
     setFullName(teacher.fullName);
+    setEmail(teacher.email);
     setNuptk(teacher.nuptk);
     setPhone(teacher.phone);
     setSubjectIds(teacher.subjectIds);
@@ -132,8 +139,13 @@ export function EditTeacherDialog({
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setServerError(null);
+    if (classId && !homeroomClasses.some((item) => item.id === classId)) {
+      setErrors({ classId: "Pilih kelas umum RPL/AKL tingkat X–XII, atau pilih Tidak ditentukan." });
+      return;
+    }
     const parsed = teacherProfileSchema.safeParse({
       fullName,
+      email,
       nuptk,
       phone,
       subjectIds,
@@ -207,6 +219,19 @@ export function EditTeacherDialog({
             {errors.fullName && <p className="text-xs text-red-600">{errors.fullName}</p>}
           </div>
 
+          <div className="space-y-1.5">
+            <Label htmlFor={`edit-teacher-email-${teacher.id}`}>Email (opsional)</Label>
+            <Input
+              id={`edit-teacher-email-${teacher.id}`}
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="nama@contoh.com"
+            />
+            {errors.email && <p className="text-xs text-red-600">{errors.email}</p>}
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor={`edit-teacher-nuptk-${teacher.id}`}>NUPTK</Label>
@@ -231,10 +256,24 @@ export function EditTeacherDialog({
 
           <div className="space-y-1.5">
             <Label htmlFor={`edit-teacher-class-${teacher.id}`}>Wali Kelas (opsional)</Label>
-            <select id={`edit-teacher-class-${teacher.id}`} value={classId} onChange={(event) => setClassId(event.target.value)} className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
+            <select
+              id={`edit-teacher-class-${teacher.id}`}
+              value={classId}
+              onChange={(event) => {
+                setClassId(event.target.value);
+                if (errors.classId) {
+                  setErrors((current) => ({ ...current, classId: undefined }));
+                }
+              }}
+              className="flex h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
               <option value="">Tidak ditentukan</option>
-              {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              {classId && !homeroomClasses.some((item) => item.id === classId) && (
+                <option value={classId} disabled>Kelas tersimpan tidak tersedia — pilih ulang</option>
+              )}
+              {homeroomClasses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
+            {errors.classId && <p className="text-xs text-red-600">{errors.classId}</p>}
           </div>
 
           <section className="space-y-2 rounded-lg border border-slate-200 p-3.5">

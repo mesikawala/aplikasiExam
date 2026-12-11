@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+const optionalEmailSchema = z.preprocess(
+  (value) => (typeof value === "string" ? value.trim() : value),
+  z.union([
+    z.string().max(254).email("Format email tidak valid."),
+    z.literal(""),
+  ])
+).optional();
+
 export const teacherProfileSchema = z.object({
   fullName: z
     .string()
@@ -21,6 +29,7 @@ export const teacherProfileSchema = z.object({
     .max(30, "Nomor telepon maksimal 30 karakter.")
     .optional()
     .default(""),
+  email: optionalEmailSchema,
   subjectIds: z.array(z.string().min(1)).max(30).default([]),
   classId: z.string().trim().optional().default(""),
 });

@@ -70,6 +70,8 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [highlightedUnansweredIds, setHighlightedUnansweredIds] = useState<string[]>([]);
+  const [submitWarningCount, setSubmitWarningCount] = useState(0);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [message, setMessage] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
@@ -237,6 +239,14 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (highlightedUnansweredIds.length === 0) return;
+    const timeout = window.setTimeout(() => {
+      setHighlightedUnansweredIds([]);
+    }, 8000);
+    return () => window.clearTimeout(timeout);
+  }, [highlightedUnansweredIds]);
+
   const queueAnswerSave = useCallback(
     (questionId: string, selectedOptionId: string) => {
       setSaveState("saving");
@@ -353,6 +363,17 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
         )
       )
     : 0;
+
+  const requestSubmit = () => {
+    const unanswered = room?.exam.questions.filter((item) => !answersRef.current[item.id]) ?? [];
+    setHighlightedUnansweredIds(unanswered.map((item) => item.id));
+    setSubmitWarningCount(unanswered.length);
+    if (unanswered.length > 0) {
+      const firstUnansweredIndex = room?.exam.questions.findIndex((item) => item.id === unanswered[0].id) ?? -1;
+      if (firstUnansweredIndex >= 0) setCurrentIndex(firstUnansweredIndex);
+    }
+    setShowSubmitConfirm(true);
+  };
 
   useEffect(() => {
     if (
@@ -485,7 +506,7 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
-        <Card>
+        <Card className={highlightedUnansweredIds.includes(question.id) ? "border-red-400 ring-2 ring-red-100" : undefined}>
           <CardHeader className="border-b border-slate-100 pb-4">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -516,6 +537,10 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
                         answersRef.current = next;
                         return next;
                       });
+                      if (highlightedUnansweredIds.includes(question.id)) {
+                        setHighlightedUnansweredIds((current) => current.filter((id) => id !== question.id));
+                        setSubmitWarningCount((count) => Math.max(0, count - 1));
+                      }
                       queueAnswerSave(question.id, option.id);
                     }}
                     className={`flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors sm:p-4 ${
@@ -546,7 +571,7 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
                   Berikutnya<ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button type="button" onClick={() => setShowSubmitConfirm(true)} disabled={submitting}>
+                <Button type="button" onClick={requestSubmit} disabled={submitting}>
                   <Send className="h-4 w-4" />Kumpulkan
                 </Button>
               )}
@@ -570,7 +595,11 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
                   onClick={() => setCurrentIndex(index)}
                   disabled={submitting}
                   className={`flex aspect-square h-14 w-full max-w-14 items-center justify-center rounded-xl border text-base font-medium lg:h-10 lg:max-w-10 ${
-                    index === currentIndex
+                    highlightedUnansweredIds.includes(item.id)
+                      ? index === currentIndex
+                        ? "border-red-600 bg-red-600 text-white"
+                        : "border-red-300 bg-red-50 text-red-800 hover:bg-red-100"
+                      : index === currentIndex
                       ? "border-[#174a78] bg-[#174a78] text-white"
                       : answers[item.id]
                         ? "border-emerald-200 bg-emerald-50 text-emerald-800"
@@ -585,7 +614,7 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
               {saveState === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 text-emerald-700" />}
               {saveState === "saving" ? "Menyimpan jawaban…" : saveState === "error" ? "Ada jawaban yang belum tersimpan" : "Jawaban tersimpan otomatis"}
             </p>
-            <Button type="button" variant="outline" className="w-full" onClick={() => setShowSubmitConfirm(true)} disabled={submitting}>
+            <Button type="button" variant="outline" className="w-full" onClick={requestSubmit} disabled={submitting}>
               <Send className="h-4 w-4" />Kumpulkan ujian
             </Button>
           </CardContent>
@@ -597,7 +626,13 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
           <DialogHeader>
             <DialogTitle>Kumpulkan jawaban?</DialogTitle>
             <DialogDescription className="pt-1 leading-relaxed">
-              Kamu sudah menjawab {answeredCount} dari {room.exam.questions.length} soal. Setelah dikumpulkan, jawaban tidak bisa diubah.
+              {submitWarningCount > 0 ? (
+                <span className="font-medium text-red-700">
+                  Masih ada {submitWarningCount} soal yang belum dijawab. Soal tersebut ditandai merah selama beberapa detik. Kamu tetap bisa mengumpulkan, tetapi jawaban kosong akan tetap kosong.
+                </span>
+              ) : (
+                <>Kamu sudah menjawab {answeredCount} dari {room.exam.questions.length} soal. Setelah dikumpulkan, jawaban tidak bisa diubah.</>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

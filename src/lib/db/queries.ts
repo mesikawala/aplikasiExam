@@ -21,6 +21,15 @@ import type {
 
 const ADMIN_EXAM_PAGE_SIZE = 10;
 
+function getExamTargetClassName(exam: {
+  class?: { name: string } | null;
+  targetClasses?: Array<{ class: { name: string } }>;
+}) {
+  const names = exam.targetClasses?.map(({ class: targetClass }) => targetClass.name) ?? [];
+  if (names.length) return [...new Set(names)].join(", ");
+  return exam.class?.name ?? "Semua kelas";
+}
+
 const ADMIN_EXAM_DEMO_ITEMS: AdminExamListItem[] = [
   {
     id: "demo-matematika",
@@ -126,6 +135,7 @@ export async function getAdminExamList(page = 1): Promise<AdminExamListData> {
           status: true,
           subject: { select: { name: true } },
           class: { select: { name: true } },
+          targetClasses: { select: { class: { select: { name: true } } } },
         },
         orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
       }),
@@ -139,6 +149,7 @@ export async function getAdminExamList(page = 1): Promise<AdminExamListData> {
       include: {
         subject: true,
         class: true,
+        targetClasses: { include: { class: { select: { name: true } } } },
         _count: { select: { questions: true, attempts: true } },
       },
       orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
@@ -149,7 +160,7 @@ export async function getAdminExamList(page = 1): Promise<AdminExamListData> {
         id: exam.id,
         title: exam.title,
         subjectName: exam.subject.name,
-        className: exam.class?.name ?? "Semua kelas",
+        className: getExamTargetClassName(exam),
         scheduleLabel: formatExamSchedule(exam.startAt),
         durationMinutes: exam.durationMinutes,
         questionCount: exam._count.questions,
@@ -162,7 +173,7 @@ export async function getAdminExamList(page = 1): Promise<AdminExamListData> {
         id: exam.id,
         title: exam.title,
         subjectName: exam.subject.name,
-        className: exam.class?.name ?? "Semua kelas",
+        className: getExamTargetClassName(exam),
         status: exam.status,
       })),
       totalCount,
@@ -217,6 +228,7 @@ export async function getTeacherExamList(
           status: true,
           subject: { select: { name: true } },
           class: { select: { name: true } },
+          targetClasses: { select: { class: { select: { name: true } } } },
         },
         orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
       }),
@@ -230,6 +242,7 @@ export async function getTeacherExamList(
       include: {
         subject: true,
         class: true,
+        targetClasses: { include: { class: { select: { name: true } } } },
         _count: { select: { questions: true, attempts: true } },
       },
       orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
@@ -240,7 +253,7 @@ export async function getTeacherExamList(
         id: exam.id,
         title: exam.title,
         subjectName: exam.subject.name,
-        className: exam.class?.name ?? "Semua kelas",
+        className: getExamTargetClassName(exam),
         scheduleLabel: formatExamSchedule(exam.startAt),
         durationMinutes: exam.durationMinutes,
         questionCount: exam._count.questions,
@@ -253,7 +266,7 @@ export async function getTeacherExamList(
         id: exam.id,
         title: exam.title,
         subjectName: exam.subject.name,
-        className: exam.class?.name ?? "Semua kelas",
+        className: getExamTargetClassName(exam),
         status: exam.status,
       })),
       totalCount,
@@ -436,6 +449,7 @@ export async function getTeacherDashboardData(
               durationMinutes: true,
               subject: { select: { name: true } },
               class: { select: { name: true } },
+              targetClasses: { select: { class: { select: { name: true } } } },
               _count: { select: { questions: true } },
             },
             orderBy: { startAt: "asc" },
@@ -500,7 +514,7 @@ export async function getTeacherDashboardData(
       id: exam.id,
       title: exam.title,
       subjectName: exam.subject.name,
-      className: exam.class?.name ?? "Semua Kelas",
+      className: getExamTargetClassName(exam),
       questionCount: exam._count.questions,
       durationMinutes: exam.durationMinutes,
       scheduleLabel: formatExamSchedule(exam.startAt),
@@ -568,7 +582,19 @@ export async function getStudentDashboardData(
           status: "PUBLISHED",
           OR: [
             { classId: student.classId },
-            { classId: null },
+            { classId: null, targetClasses: { none: {} } },
+            ...(student.class.majorId ?? student.majorId
+              ? [{
+                  targetClasses: {
+                    some: {
+                      class: {
+                        gradeLevel: student.class.gradeLevel,
+                        majorId: student.class.majorId ?? student.majorId,
+                      },
+                    },
+                  },
+                }]
+              : []),
             ...(student.class.majorId ?? student.majorId
               ? [{
                   class: {
@@ -740,6 +766,7 @@ export async function getAdminStudentsByClass(): Promise<
           nisn: true,
           nis: true,
           seatNumber: true,
+          lastSeenAt: true,
           class: { select: { name: true, major: { select: { name: true } } } },
           major: { select: { name: true } },
           user: { select: { fullName: true, isActive: true } },
@@ -802,6 +829,7 @@ export async function getAdminStudentsByClass(): Promise<
           nisn: student.nisn ?? student.nis,
           seatNumber: student.seatNumber ?? "-",
           isActive: student.user.isActive,
+          lastSeenAt: student.lastSeenAt?.toISOString() ?? null,
           grade: group.grade,
           majorCode: group.code,
         })),

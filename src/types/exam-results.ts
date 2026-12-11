@@ -7,6 +7,8 @@ export interface ExamResultsExam {
   gradeLevel: number | null;
   startAt: string;
   questionCount: number;
+  resultsExportedAt: string | null;
+  canDeleteResults: boolean;
 }
 
 export interface ExamReviewQuestion {
@@ -45,6 +47,8 @@ export interface ExamResultsExamListItem {
   gradeLevel: number | null;
   startAt: string;
   questionCount: number;
+  resultsExportedAt: string | null;
+  canDeleteResults: boolean;
 }
 
 export interface ExamResultAttempt {

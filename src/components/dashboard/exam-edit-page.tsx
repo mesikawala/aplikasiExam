@@ -45,6 +45,7 @@ export async function ExamEditPage({ examinationId, mode, userId }: ExamEditPage
         subject: { select: { id: true, name: true } },
         teacher: { select: { id: true, userId: true, fullName: true, user: { select: { fullName: true } } } },
         class: { select: { gradeLevel: true, major: { select: { code: true } } } },
+        targetClasses: { include: { class: { select: { gradeLevel: true, major: { select: { code: true } } } } } },
         academicYear: { select: { name: true } },
         questions: {
           orderBy: { orderIndex: "asc" },
@@ -65,7 +66,12 @@ export async function ExamEditPage({ examinationId, mode, userId }: ExamEditPage
     if (exam._count.attempts > 0) {
       return <EditUnavailable mode={mode} message="Ujian ini sudah memiliki percobaan siswa. Soal dan kunci dikunci agar jawaban serta riwayat nilai tetap utuh." />;
     }
-    if (!exam.class?.major?.code || ![10, 11, 12].includes(exam.class.gradeLevel)) {
+    const targetClasses = exam.targetClasses.map(({ class: targetClass }) => targetClass);
+    const legacyTarget = exam.class ? [exam.class] : [];
+    const resolvedTargets = targetClasses.length ? targetClasses : legacyTarget;
+    const targetGrade = resolvedTargets[0]?.gradeLevel;
+    const targetMajorCodes = [...new Set(resolvedTargets.map((target) => target.major?.code).filter((code): code is string => Boolean(code)))];
+    if (!targetGrade || ![10, 11, 12].includes(targetGrade) || !targetMajorCodes.length || resolvedTargets.some((target) => target.gradeLevel !== targetGrade)) {
       return <EditUnavailable mode={mode} message="Data tingkat atau jurusan ujian ini tidak lengkap. Minta admin memeriksa data kelasnya." />;
     }
 
@@ -105,7 +111,7 @@ export async function ExamEditPage({ examinationId, mode, userId }: ExamEditPage
     }
 
     const localStart = localDateTimeParts(exam.startAt);
-    const grade = exam.class.gradeLevel === 10 ? "X" : exam.class.gradeLevel === 11 ? "XI" : "XII";
+    const grade = targetGrade === 10 ? "X" : targetGrade === 11 ? "XI" : "XII";
     return (
       <AdminExamCreateForm
         mode={mode}
@@ -120,7 +126,7 @@ export async function ExamEditPage({ examinationId, mode, userId }: ExamEditPage
           subjectId: exam.subjectId,
           teacherId: exam.teacherId,
           grade,
-          majorCode: exam.class.major.code as "RPL" | "AKL",
+          majorCodes: targetMajorCodes as Array<"RPL" | "AKL">,
           startDate: localStart.date,
           startTime: localStart.time,
           durationMinutes: exam.durationMinutes,

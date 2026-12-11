@@ -112,6 +112,7 @@ model Student {
   classId    String
   majorId    String?
   phone      String?
+    lastSeenAt DateTime?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -173,6 +174,7 @@ model Class {
   homeroomTeacher Teacher?      @relation("HomeroomTeacher", fields: [homeroomTeacherId], references: [id], onDelete: SetNull)
   students        Student[]
   examinations    Examination[]
+  examinationTargets ExaminationTarget[]
 
   @@unique([name, academicYearId])
   @@index([majorId])
@@ -225,6 +227,7 @@ model Examination {
   endAt           DateTime
   shuffleQuestions Boolean   @default(false)
   resultsPublished Boolean   @default(false)
+  resultsExportedAt DateTime?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
@@ -236,6 +239,7 @@ model Examination {
   attempts     ExamAttempt[]
   results      Result[]
   violations   ExamViolation[]
+  targetClasses ExaminationTarget[]
 
   @@index([subjectId])
   @@index([teacherId])
@@ -243,6 +247,17 @@ model Examination {
   @@index([status])
 }
 
+
+model ExaminationTarget {
+  examinationId String
+  classId       String
+
+  examination Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  class       Class       @relation(fields: [classId], references: [id], onDelete: Restrict)
+
+  @@id([examinationId, classId])
+  @@index([classId])
+}
 
 model Question {
   id            String       @id @default(cuid())
@@ -286,6 +301,7 @@ model ExamAttempt {
   submittedAt   DateTime?
   remainingSec  Int?
   lastHeartbeatAt DateTime @default(now())
+  resultsClearedAt DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -364,5 +380,16 @@ model ExamViolation {
   @@index([status, detectedAt])
   @@index([studentId, detectedAt])
   @@index([attemptId, status])
+}
+
+model SchoolSchedule {
+  id             String   @id @default("active")
+  title          String   @default("Jadwal Ujian")
+  dateRange      String
+  sourceFileName String
+  rows           Json
+  uploadedById   String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 

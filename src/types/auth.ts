@@ -5,6 +5,7 @@ export interface SessionUser {
   email: string;
   username: string;
   fullName: string;
+  avatarUrl?: string | null;
   role: UserRole;
   identifierLabel: string; // NIP / NIS / Jabatan
   identifierValue: string;

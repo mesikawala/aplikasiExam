@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, ArrowRight, ClipboardCheck, Megaphone, SearchCheck } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, ClipboardCheck, Download, Loader2, Megaphone, SearchCheck, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,6 +25,9 @@ export function ExamResultsDashboard({ data, role }: Props) {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [deletingResults, setDeletingResults] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const selectedAttempt = useMemo(
@@ -110,6 +113,67 @@ export function ExamResultsDashboard({ data, role }: Props) {
     }
   }
 
+  async function downloadResultsWord() {
+    if (!data.selectedExam) return;
+    setExporting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(
+        `/api/exam-results/export?examId=${encodeURIComponent(data.selectedExam.id)}`,
+        { credentials: "same-origin", cache: "no-store" }
+      );
+      if (!response.ok) {
+        const payload = await response.json();
+        throw new Error(payload.message ?? "Dokumen hasil belum dapat diunduh.");
+      }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const disposition = response.headers.get("content-disposition") ?? "";
+      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1];
+      link.href = objectUrl;
+      link.download = filename ?? "hasil-ujian.doc";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      setNotice("Hasil ujian berhasil diunduh. Penghapusan tersedia setelah 3 hari sejak ujian.");
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Dokumen hasil belum dapat diunduh.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function deleteSelectedResults() {
+    if (!data.selectedExam) return;
+    setDeletingResults(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/exam-results/cleanup", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ examId: data.selectedExam.id }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.message ?? "Hasil ujian belum dapat dihapus.");
+      }
+      setNotice(payload.message ?? "Hasil dan jawaban siswa berhasil dihapus.");
+      setDeleteDialogOpen(false);
+      setSelectedAttemptId(null);
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Hasil ujian belum dapat dihapus.");
+    } finally {
+      setDeletingResults(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -158,6 +222,7 @@ export function ExamResultsDashboard({ data, role }: Props) {
                   <span className="block truncate font-medium text-slate-900">{exam.title}</span>
                   <span className="mt-1 block text-sm text-slate-600">{exam.className}</span>
                   <span className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500"><span>{formatDate(exam.startAt)}</span><span>{exam.questionCount} soal</span></span>
+                  {exam.resultsExportedAt && <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${exam.canDeleteResults ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>{exam.canDeleteResults ? "Unduhan · siap dihapus" : "Sudah diunduh"}</span>}
                 </button>)}
               </div>
             </div>;
@@ -180,10 +245,36 @@ export function ExamResultsDashboard({ data, role }: Props) {
           </div>
 
           <Card className="overflow-hidden shadow-none">
-            <CardHeader className="border-b border-slate-200">
-              <CardTitle>{data.selectedExam.title}</CardTitle>
-              <CardDescription>{data.selectedExam.subjectName} · {data.selectedExam.className} · Dimulai {formatDate(data.selectedExam.startAt)}</CardDescription>
+            <CardHeader className="flex flex-col gap-3 border-b border-slate-200 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <CardTitle>{data.selectedExam.title}</CardTitle>
+                <CardDescription>{data.selectedExam.subjectName} · {data.selectedExam.className} · Dimulai {formatDate(data.selectedExam.startAt)}</CardDescription>
+              </div>
+              <div className="flex flex-wrap gap-2">
+              <Button variant="outline" className="shrink-0" onClick={() => void downloadResultsWord()} disabled={exporting || data.totalCount === 0}>
+                {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : (
+                  <Download className="h-4 w-4" />
+                )}
+                {exporting ? "Menyiapkan…" : "Cetak hasil Word"}
+              </Button>
+              {data.selectedExam.canDeleteResults && data.totalCount > 0 && (
+                <Button variant="destructive" className="shrink-0" onClick={() => setDeleteDialogOpen(true)}>
+                  <Trash2 className="h-4 w-4" />
+                  Hapus hasil
+                </Button>
+              )}
+              </div>
             </CardHeader>
+            {data.selectedExam.resultsExportedAt && !data.selectedExam.canDeleteResults && (
+              <p className="border-b border-slate-200 bg-slate-50 px-6 py-2 text-xs text-slate-600">
+                Hasil sudah diunduh. Penghapusan tersedia setelah 3 hari sejak ujian berlangsung.
+              </p>
+            )}
+            {!data.selectedExam.resultsExportedAt && data.totalCount > 0 && (
+              <p className="border-b border-slate-200 bg-slate-50 px-6 py-2 text-xs text-slate-600">
+                Unduh hasil Word terlebih dahulu. Penghapusan tersedia setelah 3 hari sejak ujian berlangsung.
+              </p>
+            )}
             {data.attempts.length === 0 ? (
               <CardContent className="flex min-h-48 flex-col items-center justify-center gap-2 text-center">
                 <ClipboardCheck className="h-6 w-6 text-slate-400" />
@@ -232,6 +323,24 @@ export function ExamResultsDashboard({ data, role }: Props) {
               : null}
             <DialogFooter><Button variant="outline" onClick={() => setSelectedAttemptId(null)}>Tutup</Button></DialogFooter>
           </>}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteDialogOpen} onOpenChange={(open) => { if (!deletingResults) setDeleteDialogOpen(open); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Hapus hasil ujian ini?</DialogTitle>
+            <DialogDescription>
+              Nilai dan jawaban dari {data.totalCount} siswa akan dihapus. Data ujian, catatan percobaan, dan riwayat pelanggaran tetap tersimpan. Tindakan ini tidak dapat dibatalkan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={deletingResults}>Batal</Button>
+            <Button variant="destructive" onClick={() => void deleteSelectedResults()} disabled={deletingResults}>
+              {deletingResults ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              Hapus hasil
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

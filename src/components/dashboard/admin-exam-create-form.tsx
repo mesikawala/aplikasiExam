@@ -19,7 +19,7 @@ interface Props {
     subjectId: string;
     teacherId: string;
     grade: "X" | "XI" | "XII";
-    majorCode: "RPL" | "AKL";
+    majorCodes: Array<"RPL" | "AKL">;
     startDate: string;
     startTime: string;
     durationMinutes: number;
@@ -44,7 +44,7 @@ export function AdminExamCreateForm({
 }: Props) {
   const router = useRouter();
   const [grade, setGrade] = useState<"" | "X" | "XI" | "XII">(initialExam?.grade ?? "");
-  const [majorCode, setMajorCode] = useState<"" | "RPL" | "AKL">(initialExam?.majorCode ?? "");
+  const [majorCodes, setMajorCodes] = useState<Array<"RPL" | "AKL">>(initialExam?.majorCodes ?? []);
   const [questions, setQuestions] = useState<QuestionDraft[]>(initialExam?.questions ?? []);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState(initialExam?.title ?? "");
@@ -72,9 +72,13 @@ export function AdminExamCreateForm({
       const result = (await response.json()) as UploadResponse;
       if (!response.ok || !result.success) throw new Error(result.success ? "File tidak dapat diproses." : result.message);
       setQuestions(result.questions.map((question) => ({ ...question, correctLabel: null })));
-      setMessage({ kind: "success", text: `${result.count} soal terbaca. Periksa pratinjau sebelum disimpan.` });
+      setMessage({
+        kind: "success",
+        text: examinationId
+          ? `${result.count} soal terbaca. Daftar soal lama akan diganti saat perubahan disimpan. Periksa kembali kunci jawaban karena file DOCX tidak memuat kunci.`
+          : `${result.count} soal terbaca. Periksa pratinjau sebelum disimpan.`,
+      });
     } catch (error) {
-      setQuestions([]);
       setMessage({ kind: "error", text: error instanceof Error ? error.message : "File tidak dapat dibaca." });
     } finally {
       setBusy(null);
@@ -96,6 +100,12 @@ export function AdminExamCreateForm({
       : question));
   }
 
+  function toggleMajor(code: "RPL" | "AKL") {
+    setMajorCodes((current) => current.includes(code)
+      ? current.filter((item) => item !== code)
+      : [...current, code]);
+  }
+
   async function saveExam(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -107,8 +117,8 @@ export function AdminExamCreateForm({
       setMessage({ kind: "error", text: "Lengkapi teks soal dan seluruh pilihannya sebelum menyimpan." });
       return;
     }
-    if (!subjectId || !teacherId || !grade || !majorCode || !startDate || !hasValidStartTime) {
-      setMessage({ kind: "error", text: "Lengkapi mapel, guru, tingkat, jurusan, tanggal, dan jam 24 jam (contoh: 14:30)." });
+    if (!subjectId || !teacherId || !grade || majorCodes.length === 0 || !startDate || !hasValidStartTime) {
+      setMessage({ kind: "error", text: "Lengkapi mapel, guru, tingkat, minimal satu jurusan, tanggal, dan jam 24 jam (contoh: 14:30)." });
       return;
     }
 
@@ -123,7 +133,7 @@ export function AdminExamCreateForm({
           subjectId,
           teacherId,
           grade,
-          majorCode,
+          majorCodes,
           startAtLocal,
           durationMinutes,
           questions,
@@ -141,7 +151,7 @@ export function AdminExamCreateForm({
 
       form.reset();
       setGrade("");
-      setMajorCode("");
+      setMajorCodes([]);
       setQuestions([]);
       setFile(null);
       setTitle("");
@@ -174,7 +184,7 @@ export function AdminExamCreateForm({
         </Link>
         <div>
             <h1 className="text-3xl font-medium tracking-tight text-slate-900">{examinationId ? "Edit Ujian" : "Tambah Ujian"}</h1>
-            <p className="mt-2 text-sm text-slate-600">{examinationId ? "Perbarui informasi, soal, dan kunci jawaban ujian." : "Unggah DOCX, periksa soal, lalu tentukan kelas dan waktu ujian."}</p>
+            <p className="mt-2 text-sm text-slate-600">{examinationId ? "Perbarui informasi dan soal ujian. Anda bisa mengedit soal langsung atau menggantinya dengan file Word." : "Unggah DOCX, periksa soal, lalu tentukan kelas dan waktu ujian."}</p>
         </div>
       </div>
 
@@ -229,12 +239,18 @@ export function AdminExamCreateForm({
               </select>
               <span className="mt-1 block text-xs font-normal text-slate-500">Ujian ini ditujukan untuk semua siswa di tingkat dan jurusan tersebut.</span>
             </label>
-            <label className="text-sm font-medium text-slate-700">
-              Jurusan
-              <select required value={majorCode} onChange={(event) => setMajorCode(event.target.value as "" | "RPL" | "AKL")} className={selectClassName}>
-                <option value="">Pilih jurusan</option><option value="RPL">RPL</option><option value="AKL">AKL</option>
-              </select>
-            </label>
+            <fieldset className="text-sm font-medium text-slate-700">
+              <legend>Jurusan</legend>
+              <div className="mt-1 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-slate-300 bg-white px-3 py-2">
+                {([['RPL', 'Rekayasa Perangkat Lunak'], ['AKL', 'Akuntansi & Keuangan Lembaga']] as const).map(([code, name]) => (
+                  <label key={code} className="inline-flex cursor-pointer items-center gap-2 font-normal">
+                    <input type="checkbox" checked={majorCodes.includes(code)} onChange={() => toggleMajor(code)} className="size-4 accent-[#174a78]" />
+                    {name}
+                  </label>
+                ))}
+              </div>
+              <span className="mt-1 block text-xs font-normal text-slate-500">Pilih satu atau beberapa jurusan pada tingkat yang sama.</span>
+            </fieldset>
             <label className="text-sm font-medium text-slate-700">
               Tanggal mulai
               <input required lang="id" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className={selectClassName} />
@@ -272,17 +288,18 @@ export function AdminExamCreateForm({
 
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <h2 className="text-lg font-semibold text-slate-900">{examinationId ? "Soal dan jawaban" : "File soal"}</h2>
-          <p className="mt-1 text-sm text-slate-600">{examinationId ? "Ubah teks soal, pilihan, atau kunci jawaban langsung di bawah." : "Format yang dibaca: soal bernomor dengan empat atau lima pilihan (A–E), mengikuti isi file."}</p>
-          {!examinationId && <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+          <p className="mt-1 text-sm text-slate-600">{examinationId ? "Edit teks soal dan pilihan langsung, atau unggah DOCX untuk mengganti daftar soal." : "Format yang dibaca: soal bernomor dengan empat atau lima pilihan (A–E), mengikuti isi file."}</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
             <label className="text-sm font-medium text-slate-700">
               Dokumen DOCX
-              <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setQuestions([]); setMessage(null); }} className="mt-1 block min-h-10 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1 file:text-sm file:font-medium file:text-slate-700" />
+              <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setMessage(null); }} className="mt-1 block min-h-10 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-700 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1 file:text-sm file:font-medium file:text-slate-700" />
             </label>
             <button type="button" onClick={previewFile} disabled={!file || busy !== null} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60">
               {busy === "preview" ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileUp className="h-4 w-4" aria-hidden="true" />}
               Baca dan pratinjau
             </button>
-          </div>}
+          </div>
+          {examinationId && <p className="mt-2 text-xs text-slate-500">Soal yang sekarang tetap ada sampai Anda membaca file baru dan menyimpan perubahan.</p>}
           {message && <p role={message.kind === "error" ? "alert" : "status"} className={`mt-4 rounded-lg px-3 py-2 text-sm ${message.kind === "error" ? "bg-red-50 text-red-800" : message.kind === "success" ? "bg-emerald-50 text-emerald-800" : "bg-slate-50 text-slate-700"}`}>{message.text}</p>}
 
           {questions.length > 0 && (

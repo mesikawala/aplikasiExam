@@ -40,7 +40,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { fullName, nuptk, phone, subjectIds, classId, token } = parsed.data;
+    const { fullName, email: suppliedEmail, nuptk, phone, subjectIds, classId, token } = parsed.data;
     const uniqueSubjectIds = [...new Set(subjectIds)];
     if (uniqueSubjectIds.length !== subjectIds.length) {
       return NextResponse.json(
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 
     const safeIdentity = nuptk.toLowerCase().replace(/[^a-z0-9]/g, "");
     const username = nuptk.toLowerCase();
-    const email = `guru.${safeIdentity}@edutest.sch.id`;
+    const email = suppliedEmail || `guru.${safeIdentity}@edutest.sch.id`;
     const passwordHash = await hashPassword(token);
 
     const teacher = await prisma.teacher.create({
@@ -148,7 +148,9 @@ export async function POST(request: Request) {
           success: false,
           message: target.includes("nuptk")
             ? "NUPTK tersebut sudah terdaftar."
-            : target.includes("username") || target.includes("email")
+            : target.includes("email")
+              ? "Email tersebut sudah digunakan akun lain."
+              : target.includes("username")
               ? "Akun dengan NUPTK tersebut sudah ada."
               : "Data guru memiliki nilai yang sudah terdaftar.",
         },

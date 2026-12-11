@@ -21,7 +21,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -176,6 +176,7 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
         <div className="rounded-xl border border-white/10 bg-white/5 p-3">
           <div className="flex items-center gap-3">
             <Avatar className="h-9 w-9 border-2 border-white/20">
+              {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt={`Foto profil ${user.fullName}`} />}
               <AvatarFallback className="bg-white/15 text-xs font-semibold text-white">
                 {initials || "?"}
               </AvatarFallback>

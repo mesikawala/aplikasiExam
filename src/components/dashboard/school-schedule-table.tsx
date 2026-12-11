@@ -1,23 +1,12 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Pencil } from "lucide-react";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
-
-interface ScheduleSubject {
-  name: string;
-  classes?: string;
-}
-
-interface RoomSupervisor {
-  room: number;
-  teacher: string;
-}
-
-interface ScheduleRow {
-  day: string;
-  date: string;
-  time: string;
-  subjects: ScheduleSubject[];
-  supervisors: RoomSupervisor[];
-  isBreak?: boolean;
-}
+import { Button } from "@/components/ui/button";
+import { ScheduleInlineEditor } from "@/components/dashboard/schedule-inline-editor";
+import type { SchoolScheduleData, ScheduleRow, ScheduleSubject, RoomSupervisor } from "@/lib/schedule/types";
 
 function roomSupervisors(teachers: string[]): RoomSupervisor[] {
   return teachers.map((teacher, index) => ({ room: index + 1, teacher }));
@@ -159,9 +148,25 @@ function isSubjectForStudent(subject: ScheduleSubject, classLabel: string): bool
   return gradeMatches && majorMatches;
 }
 
-export function SchoolScheduleTable({ classLabel }: { classLabel?: string }) {
+export function SchoolScheduleTable({ classLabel, schedule, canEdit = false }: { classLabel?: string; schedule?: SchoolScheduleData | null; canEdit?: boolean }) {
+  const router = useRouter();
+  const [isEditing, setIsEditing] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const isStudentView = Boolean(classLabel);
-  const visibleRows = scheduleRows.flatMap((row) => {
+  if (canEdit && isEditing && schedule) {
+    return (
+      <ScheduleInlineEditor
+        schedule={schedule}
+        onCancel={() => setIsEditing(false)}
+        onSaved={() => {
+          setIsEditing(false);
+          setSavedMessage("Jadwal berhasil diperbarui. Perubahan sudah tampil untuk admin dan siswa.");
+          router.refresh();
+        }}
+      />
+    );
+  }
+  const visibleRows = (schedule?.rows ?? scheduleRows).flatMap((row) => {
     if (!isStudentView || row.isBreak) return [row];
     const subjects = row.subjects.filter((subject) =>
       isSubjectForStudent(subject, classLabel!)
@@ -182,14 +187,18 @@ export function SchoolScheduleTable({ classLabel }: { classLabel?: string }) {
     <section aria-labelledby="school-schedule-title" className="space-y-4">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <CardTitle id="school-schedule-title" className="text-xl font-medium">
-            Jadwal Ujian
-          </CardTitle>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-            ASAS Ganjil · 2026/2027
-          </span>
+          <CardTitle id="school-schedule-title" className="text-xl font-medium">Jadwal Ujian</CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && schedule && (
+              <Button type="button" size="sm" variant="outline" onClick={() => { setSavedMessage(null); setIsEditing(true); }}>
+                <Pencil className="h-4 w-4" /> Edit jadwal
+              </Button>
+            )}
+            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">{schedule?.title ?? "ASAS Ganjil · 2026/2027"}</span>
+          </div>
         </div>
-        <CardDescription>Jadwal dari 30 November sampai 5 Desember 2026</CardDescription>
+        {savedMessage && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{savedMessage}</p>}
+        <CardDescription>{schedule?.dateRange ?? "Jadwal dari 30 November sampai 5 Desember 2026"}</CardDescription>
         <p className="text-xs leading-5 text-slate-500">
           Pengawas ditampilkan sesuai ruang pada jadwal sekolah. Pastikan ruang ujianmu dari arahan pengawas.
         </p>

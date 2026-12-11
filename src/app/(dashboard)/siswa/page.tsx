@@ -20,6 +20,7 @@ async function StudentContent() {
       user={user}
       stats={data.stats}
       exams={data.exams}
+      source={data.source}
     />
   );
 }

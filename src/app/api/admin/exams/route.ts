@@ -85,23 +85,27 @@ export async function POST(request: Request) {
       );
     }
 
-    const major = await prisma.major.upsert({
-      where: { code: input.majorCode },
-      update: {},
-      create: { code: input.majorCode, name: MAJOR_NAMES[input.majorCode] },
-    });
-    const className = `${input.grade} ${input.majorCode}`;
-    const classRecord = await prisma.class.upsert({
-      where: { name_academicYearId: { name: className, academicYearId: activeYear.id } },
-      update: { majorId: major.id, gradeLevel: GRADE_TO_LEVEL[input.grade] },
-      create: {
-        name: className,
-        gradeLevel: GRADE_TO_LEVEL[input.grade],
-        majorId: major.id,
-        academicYearId: activeYear.id,
-      },
-      select: { id: true },
-    });
+    const targetClassRecords = [];
+    for (const majorCode of input.majorCodes) {
+      const major = await prisma.major.upsert({
+        where: { code: majorCode },
+        update: {},
+        create: { code: majorCode, name: MAJOR_NAMES[majorCode] },
+      });
+      const className = `${input.grade} ${majorCode}`;
+      const classRecord = await prisma.class.upsert({
+        where: { name_academicYearId: { name: className, academicYearId: activeYear.id } },
+        update: { majorId: major.id, gradeLevel: GRADE_TO_LEVEL[input.grade] },
+        create: {
+          name: className,
+          gradeLevel: GRADE_TO_LEVEL[input.grade],
+          majorId: major.id,
+          academicYearId: activeYear.id,
+        },
+        select: { id: true },
+      });
+      targetClassRecords.push(classRecord);
+    }
 
     const examination = await prisma.examination.create({
       data: {
@@ -109,7 +113,10 @@ export async function POST(request: Request) {
         status: "DRAFT",
         subjectId: subject.id,
         teacherId,
-        classId: classRecord.id,
+        classId: targetClassRecords[0].id,
+        targetClasses: {
+          create: targetClassRecords.map(({ id }) => ({ classId: id })),
+        },
         academicYearId: activeYear.id,
         durationMinutes: input.durationMinutes,
         startAt,

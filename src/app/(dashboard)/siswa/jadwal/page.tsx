@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { SchoolScheduleTable } from "@/components/dashboard/school-schedule-table";
 import { getCurrentSession } from "@/lib/auth/session";
+import { getActiveSchoolSchedule } from "@/lib/schedule/active-schedule";
 
 export const metadata = {
   title: "Jadwal Ujian Siswa",
@@ -12,7 +13,8 @@ async function StudentScheduleContent() {
   if (!user) redirect("/login");
   if (user.role !== "STUDENT") redirect("/unauthorized");
 
-  return <SchoolScheduleTable classLabel={user.classLabel ?? undefined} />;
+  const schedule = await getActiveSchoolSchedule();
+  return <SchoolScheduleTable classLabel={user.classLabel ?? undefined} schedule={schedule} />;
 }
 
 export default function StudentSchedulePage() {

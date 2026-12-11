@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Award,
   BookOpen,
@@ -37,9 +38,10 @@ interface StudentOverviewProps {
   user: SessionUser;
   stats: DashboardStatItem[];
   exams: StudentExamScheduleItem[];
+  source: "supabase" | "demo";
 }
 
-export function StudentOverview({ user, stats, exams }: StudentOverviewProps) {
+export function StudentOverview({ user, stats, exams, source }: StudentOverviewProps) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "Semua" | "Tersedia" | "Terjadwal" | "Selesai"
@@ -108,15 +110,23 @@ export function StudentOverview({ user, stats, exams }: StudentOverviewProps) {
                   : "Jadwal ujian dari sekolah akan tampil di sini."}
               </p>
               {nextExam?.state === "Tersedia" ? (
-                <UpcomingActionButton
-                  label="Mulai ujian"
-                  featureTitle="Ruang ujian belum diaktifkan"
-                  phaseLabel="Rancangan"
-                  buttonBadgeLabel="Info"
-                  description="Tampilan dashboard sudah disiapkan. Fitur pengerjaan dan penyimpanan jawaban akan dibuat pada tahap berikutnya."
-                  variant="secondary"
-                  className="border-white bg-white text-[#174a78] hover:bg-blue-50"
-                />
+                source === "supabase" ? (
+                  <Link
+                    href={`/siswa/ujian/${encodeURIComponent(nextExam.id)}`}
+                    className="inline-flex min-h-9 items-center justify-center rounded-lg border border-white bg-white px-3 text-sm font-medium text-[#174a78] hover:bg-blue-50"
+                  >
+                    Mulai ujian
+                  </Link>
+                ) : (
+                  <UpcomingActionButton
+                    label="Pratinjau saja"
+                    featureTitle="Ujian belum terhubung ke database"
+                    phaseLabel="Pratinjau"
+                    description="Ujian contoh tidak dapat dimulai. Gunakan ujian yang tersimpan di database sekolah."
+                    variant="secondary"
+                    className="border-white bg-white text-[#174a78] hover:bg-blue-50"
+                  />
+                )
               ) : (
                 <span className="inline-flex items-center gap-2 rounded-full border border-white/25 px-3 py-1.5 text-xs text-white">
                   <Clock3 className="h-3.5 w-3.5" />
@@ -288,14 +298,30 @@ export function StudentOverview({ user, stats, exams }: StudentOverviewProps) {
                           : "—"}
                       </TableCell>
                       <TableCell className="min-w-36 text-right">
-                        <UpcomingActionButton
-                          label={exam.state === "Selesai" ? "Lihat hasil" : exam.state === "Tersedia" ? "Mulai ujian" : "Info jadwal"}
-                          featureTitle={exam.state === "Selesai" ? `Hasil: ${exam.title}` : `Ujian: ${exam.title}`}
-                          phaseLabel="Rancangan"
-                          buttonBadgeLabel="Info"
-                          description="Bagian ini masih berupa rancangan tampilan. Fitur pengerjaan ujian dan rincian jawaban belum diaktifkan."
-                          variant={exam.state === "Tersedia" ? "default" : "outline"}
-                        />
+                        {exam.state === "Tersedia" && source === "supabase" ? (
+                          <Link
+                            href={`/siswa/ujian/${encodeURIComponent(exam.id)}`}
+                            className="inline-flex min-h-9 items-center justify-center rounded-lg bg-[#174a78] px-3 text-xs font-medium text-white hover:bg-[#123d64]"
+                          >
+                            Mulai ujian
+                          </Link>
+                        ) : exam.state === "Selesai" && source === "supabase" ? (
+                          <Link
+                            href={`/siswa/hasil-ujian?exam=${encodeURIComponent(exam.id)}`}
+                            className="inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                          >
+                            Lihat hasil
+                          </Link>
+                        ) : (
+                          <UpcomingActionButton
+                            label={exam.state === "Tersedia" ? "Pratinjau saja" : exam.state === "Selesai" ? "Lihat hasil" : "Info jadwal"}
+                            featureTitle={exam.state === "Selesai" ? `Hasil: ${exam.title}` : `Ujian: ${exam.title}`}
+                            phaseLabel={source === "demo" ? "Pratinjau" : "Jadwal"}
+                            buttonBadgeLabel="Info"
+                            description={source === "demo" ? "Data contoh tidak dapat dipakai untuk memulai ujian." : "Ujian ini belum masuk waktu mulai. Tombol mulai akan aktif sesuai jadwal sekolah."}
+                            variant={exam.state === "Tersedia" ? "default" : "outline"}
+                          />
+                        )}
                       </TableCell>
                     </TableRow>
                   ))

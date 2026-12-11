@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/auth/session";
+import { PASSING_SCORE } from "@/config/grading";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
 
 const actionSchema = z.discriminatedUnion("action", [
@@ -40,10 +41,14 @@ export async function PATCH(request: Request) {
         status: true,
         examinationId: true,
         studentId: true,
-        examination: { select: { subjectId: true, passingScore: true } },
+        resultsClearedAt: true,
+        examination: { select: { subjectId: true } },
       },
     });
     if (!attempt) return privateJson({ success: false, message: "Hasil ujian tidak ditemukan." }, 404);
+    if (attempt.resultsClearedAt) {
+      return privateJson({ success: false, message: "Hasil ujian ini sudah dihapus." }, 410);
+    }
 
     if (session.role === "TEACHER") {
       const teacher = await prisma.teacher.findUnique({ where: { userId: session.id }, select: { id: true } });
@@ -72,6 +77,10 @@ export async function PATCH(request: Request) {
       const result = await prisma.result.findUnique({ where: { attemptId }, select: { id: true } });
       if (!result) return privateJson({ success: false, message: "Nilai belum tersedia untuk diumumkan." }, 409);
       await prisma.result.update({ where: { id: result.id }, data: { isPublished: true } });
+      await prisma.examination.updateMany({
+        where: { id: attempt.examinationId },
+        data: { resultsExportedAt: null },
+      });
       return privateJson({ success: true, message: "Nilai sudah diumumkan kepada siswa." });
     }
 
@@ -130,7 +139,7 @@ export async function PATCH(request: Request) {
         totalScore,
         maxScore,
         percentage,
-        isPassed: percentage >= attempt.examination.passingScore,
+        isPassed: percentage >= PASSING_SCORE,
         isPublished: false,
         gradedAt: new Date(),
       },
@@ -138,10 +147,14 @@ export async function PATCH(request: Request) {
         totalScore,
         maxScore,
         percentage,
-        isPassed: percentage >= attempt.examination.passingScore,
+        isPassed: percentage >= PASSING_SCORE,
         isPublished: false,
         gradedAt: new Date(),
       },
+    });
+    await prisma.examination.updateMany({
+      where: { id: attempt.examinationId },
+      data: { resultsExportedAt: null },
     });
 
     return privateJson({ success: true, message: "Koreksi tersimpan. Nilai siswa disembunyikan sampai diumumkan kembali." });
@@ -169,6 +182,7 @@ export async function GET(request: Request) {
       where: {
         id: parsedAttemptId.data,
         status: { in: ["SUBMITTED", "GRADED"] },
+        resultsClearedAt: null,
         ...(session.role === "TEACHER"
           ? {
               examination: {

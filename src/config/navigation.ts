@@ -120,6 +120,13 @@ export const SIDEBAR_NAV_BY_ROLE: Record<UserRole, SidebarNavItem[]> = {
       icon: "award",
       status: "active",
     },
+    {
+      id: "admin-profile",
+      label: "Profil Saya",
+      href: "/admin/profil",
+      icon: "user-round",
+      status: "active",
+    },
   ],
   TEACHER: [
     {
@@ -128,14 +135,6 @@ export const SIDEBAR_NAV_BY_ROLE: Record<UserRole, SidebarNavItem[]> = {
       href: "/guru",
       icon: "layout-dashboard",
       status: "active",
-    },
-    {
-      id: "teacher-questions",
-      label: "Bank Soal",
-      href: "#tahap-3-bank-soal",
-      icon: "file-question",
-      status: "upcoming",
-      phaseNote: "Modul pembuatan soal pilihan ganda dan essay dijadwalkan pada Tahap 3.",
     },
     {
       id: "teacher-exams",

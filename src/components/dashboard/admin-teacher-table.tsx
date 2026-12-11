@@ -13,6 +13,7 @@ import {
 export interface AdminTeacherRow {
   id: string;
   fullName: string;
+  email: string;
   nuptk: string | null;
   subjects: string[];
   homeroomClass: string | null;
@@ -104,6 +105,7 @@ export function AdminTeacherTable({
                       teacher={{
                         id: teacher.id,
                         fullName: teacher.fullName,
+                        email: teacher.email,
                         nuptk: teacher.nuptk ?? "",
                         phone: teacher.phone,
                         subjectIds: teacher.subjectIds,

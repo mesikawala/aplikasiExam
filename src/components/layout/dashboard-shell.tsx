@@ -5,6 +5,7 @@ import { Capacitor } from "@capacitor/core";
 import { X } from "lucide-react";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { StudentAntiViolationGuard } from "@/components/security/student-anti-violation-guard";
+import { StudentPresenceHeartbeat } from "@/components/security/student-presence-heartbeat";
 import { Topbar } from "@/components/layout/topbar";
 import type { SessionUser } from "@/types/auth";
 
@@ -47,6 +48,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
   return (
     <div className="flex h-dvh overflow-hidden bg-white">
       {user.role === "STUDENT" && <StudentAntiViolationGuard />}
+      {user.role === "STUDENT" && <StudentPresenceHeartbeat />}
       {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 bg-[#174a78] lg:block">
         <AppSidebar user={user} />

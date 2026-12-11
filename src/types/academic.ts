@@ -69,6 +69,7 @@ export interface AdminStudentRow {
   nisn: string;
   seatNumber: string;
   isActive: boolean;
+  lastSeenAt: string | null;
   grade: "X" | "XI" | "XII";
   majorCode: "RPL" | "AKL";
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -46,6 +46,19 @@ function formatExpiryTime(isoString: string | null): string | null {
 export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const [presence, setPresence] = useState<
+    Record<string, { lastSeenAt: string | null; isActive: boolean }>
+  >(() =>
+    Object.fromEntries(
+      groups.flatMap((group) =>
+        group.students.map((student) => [
+          student.id,
+          { lastSeenAt: student.lastSeenAt, isActive: student.isActive },
+        ])
+      )
+    )
+  );
+  const [presenceClock, setPresenceClock] = useState<number | null>(null);
   const [generatingGroupId, setGeneratingGroupId] = useState<string | null>(
     null
   );
@@ -66,6 +79,44 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
   const [updatingStudentId, setUpdatingStudentId] = useState<string | null>(null);
   const [studentActionMessage, setStudentActionMessage] = useState<string | null>(null);
   const [studentActionError, setStudentActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+    const refreshPresence = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await fetch("/api/admin/students/presence", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          students?: Array<{ id: string; lastSeenAt: string | null; isActive: boolean }>;
+        };
+        if (stopped || !data.students) return;
+        setPresence(
+          Object.fromEntries(
+            data.students.map((student) => [
+              student.id,
+              { lastSeenAt: student.lastSeenAt, isActive: student.isActive },
+            ])
+          )
+        );
+        setPresenceClock(Date.now());
+      } catch {
+        // Keep the last known presence state if polling briefly fails.
+        setPresenceClock(Date.now());
+      }
+    };
+    void refreshPresence();
+    const interval = window.setInterval(() => void refreshPresence(), 30_000);
+    document.addEventListener("visibilitychange", refreshPresence);
+    return () => {
+      stopped = true;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshPresence);
+    };
+  }, []);
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -169,6 +220,13 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
           ? `Akun ${fullName} diaktifkan kembali.`
           : `Akun ${fullName} dinonaktifkan. Riwayat ujian tetap tersimpan.`
       );
+      setPresence((current) => ({
+        ...current,
+        [studentId]: {
+          lastSeenAt: current[studentId]?.lastSeenAt ?? null,
+          isActive,
+        },
+      }));
       router.refresh();
       return true;
     } catch {
@@ -319,9 +377,27 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
                 </Card>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {group.students.map((student) => (
-                    <div key={student.id} className="space-y-3">
-                      <Card className="border-slate-200 bg-white shadow-none transition-colors hover:border-slate-400">
+                  {group.students.map((student) => {
+                    const currentPresence = presence[student.id];
+                    const accountActive = currentPresence?.isActive ?? student.isActive;
+                    const lastSeenAt = currentPresence
+                      ? currentPresence.lastSeenAt
+                      : student.lastSeenAt;
+                    const online = Boolean(
+                      accountActive &&
+                        presenceClock !== null &&
+                        lastSeenAt &&
+                        presenceClock - new Date(lastSeenAt).getTime() <= 75_000
+                    );
+                    const statusLabel = !accountActive
+                      ? "Dinonaktifkan"
+                      : online
+                        ? "Aktif"
+                        : "Tidak Aktif";
+
+                    return (
+                      <div key={student.id} className="space-y-3">
+                        <Card className="border-slate-200 bg-white shadow-none transition-colors hover:border-slate-400">
                         <div className="flex flex-col justify-between gap-4 p-5">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -331,10 +407,16 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
                               </p>
                             </div>
                             <Badge
-                              variant={student.isActive ? "success" : "muted"}
-                              className="shrink-0"
+                              variant={
+                                !accountActive ? "outline" : online ? "success" : "muted"
+                              }
+                              className={
+                                !accountActive
+                                  ? "shrink-0 border-red-200 bg-red-50 text-red-700"
+                                  : "shrink-0"
+                              }
                             >
-                              {student.isActive ? "Aktif" : "Tidak Aktif"}
+                              {statusLabel}
                             </Badge>
                           </div>
 
@@ -367,7 +449,7 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
                               <Pencil className="h-3.5 w-3.5" />
                               Edit
                             </Button>
-                            {student.isActive ? (
+                            {accountActive ? (
                               null
                             ) : (
                               <Button
@@ -387,21 +469,22 @@ export function AdminStudentTables({ groups }: AdminStudentTablesProps) {
                             )}
                           </div>
                         </div>
-                      </Card>
-                      <EditStudentDialog
-                        student={{ ...student, className: group.className }}
-                        open={editingStudentId === student.id}
-                        onOpenChange={(open) => {
-                          if (!open) setEditingStudentId(null);
-                        }}
-                        onRequestDeactivate={() => setStatusTarget({
-                          id: student.id,
-                          fullName: student.fullName,
-                          className: group.className,
-                        })}
-                      />
-                    </div>
-                  ))}
+                        </Card>
+                        <EditStudentDialog
+                          student={{ ...student, className: group.className }}
+                          open={editingStudentId === student.id}
+                          onOpenChange={(open) => {
+                            if (!open) setEditingStudentId(null);
+                          }}
+                          onRequestDeactivate={() => setStatusTarget({
+                            id: student.id,
+                            fullName: student.fullName,
+                            className: group.className,
+                          })}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>
