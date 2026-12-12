@@ -165,7 +165,7 @@ export interface DemoAccountRecord {
 /**
 /**
  * Akun default fallback jika database belum aktif.
- * Nama: "Admin" | Kredensial demo: "111111"
+ * Nama: "Administrator" | Kredensial demo: "111111"
  */
 export const DEMO_ACCOUNTS: DemoAccountRecord[] = [
   {
@@ -173,7 +173,7 @@ export const DEMO_ACCOUNTS: DemoAccountRecord[] = [
       id: "demo-admin-1",
       email: "pengawasujian522@edutest.sch.id",
       username: "administrator",
-      fullName: "Admin",
+      fullName: "Administrator",
       role: "ADMIN",
       identifierLabel: "Jabatan",
       identifierValue: "Admin",

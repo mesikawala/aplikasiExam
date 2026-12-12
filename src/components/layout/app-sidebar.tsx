@@ -77,7 +77,8 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
       ? items.filter((item) => item.status !== "upcoming")
       : items;
 
-  const initials = user.fullName
+  const displayName = user.role === "ADMIN" ? "Administrator" : user.fullName;
+  const initials = displayName
     .split(" ")
     .filter(Boolean)
     .slice(0, 2)
@@ -176,14 +177,14 @@ export function AppSidebar({ user, onNavigate }: AppSidebarProps) {
         <div className="rounded-xl border border-white/10 bg-white/5 p-3">
           <div className="flex items-center gap-3">
             <Avatar className="h-9 w-9 border-2 border-white/20">
-              {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt={`Foto profil ${user.fullName}`} />}
+              {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt={`Foto profil ${displayName}`} />}
               <AvatarFallback className="bg-white/15 text-xs font-semibold text-white">
                 {initials || "?"}
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">
-                {user.fullName}
+                {displayName}
               </p>
               <p className="truncate text-[11px] text-white/60">
                 {profileSubtitle}
