@@ -50,10 +50,35 @@ interface StudentExamRoomProps {
 
 type ExamSecurityPlugin = {
   getState(): Promise<{ inMultiWindow: boolean }>;
+  getIntegrityToken(options: { requestHash: string }): Promise<{ token: string }>;
   addListener(eventName: "multiWindowChanged", listener: (state: { active: boolean }) => void): Promise<PluginListenerHandle>;
 };
 
 const ExamSecurity = registerPlugin<ExamSecurityPlugin>("ExamSecurity");
+const REQUIRE_ANDROID_EXAM_APP = process.env.NEXT_PUBLIC_EDUTEST_REQUIRE_ANDROID_EXAM_APP === "true";
+
+async function getExamRequestHeaders(
+  url: string,
+  method: "POST" | "PATCH",
+  body = "",
+  requestIntegrityToken = false,
+): Promise<Record<string, string>> {
+  const platform = Capacitor.getPlatform();
+  const headers: Record<string, string> = {};
+  if (REQUIRE_ANDROID_EXAM_APP && platform === "android" && requestIntegrityToken) {
+    const requestUrl = new URL(url, window.location.origin);
+    const path = `${requestUrl.pathname}${requestUrl.search}`;
+    const canonicalRequest = `${method}\n${path}\n${body}`;
+    const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalRequest));
+    const requestHash = btoa(String.fromCharCode(...new Uint8Array(digest)))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "");
+    const proof = await ExamSecurity.getIntegrityToken({ requestHash });
+    headers["x-edutest-integrity-token"] = proof.token;
+  }
+  return headers;
+}
 
 function formatTime(seconds: number) {
   const hours = Math.floor(seconds / 3600);
@@ -100,12 +125,14 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
           inMultiWindow = state.inMultiWindow;
         }
         const requestStartedAt = performance.now();
-        const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
+        const endpoint = `/api/student/exams/${encodeURIComponent(examId)}/attempt`;
+        const headers = await getExamRequestHeaders(endpoint, "POST", "", !roomLoaded.current);
+        const response = await fetch(endpoint, {
           method: "POST",
           credentials: "same-origin",
           cache: "no-store",
           headers: {
-            "x-edutest-client": Capacitor.getPlatform() === "android" ? "android" : "web",
+            ...headers,
             ...(inMultiWindow ? { "x-edutest-multi-window": "true" } : {}),
           },
         });
@@ -209,11 +236,14 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
             return;
           }
         }
-        const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
+        const endpoint = `/api/student/exams/${encodeURIComponent(examId)}/attempt`;
+        const body = JSON.stringify({ action: "heartbeat" });
+        const headers = await getExamRequestHeaders(endpoint, "PATCH", body);
+        const response = await fetch(endpoint, {
           method: "PATCH",
           credentials: "same-origin",
-          headers: { "Content-Type": "application/json", "x-edutest-client": Capacitor.getPlatform() === "android" ? "android" : "web" },
-          body: JSON.stringify({ action: "heartbeat" }),
+          headers: { "Content-Type": "application/json", ...headers },
+          body,
         });
         const result = await response.json();
         if (response.status === 423 && result.code === "VIOLATION_PENDING") {
@@ -257,15 +287,18 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
         .catch(() => undefined)
         .then(async () => {
           const latestOptionId = answersRef.current[questionId] ?? selectedOptionId;
-          const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
+          const endpoint = `/api/student/exams/${encodeURIComponent(examId)}/attempt`;
+          const body = JSON.stringify({
+            action: "answer",
+            questionId,
+            selectedOptionId: latestOptionId,
+          });
+          const headers = await getExamRequestHeaders(endpoint, "PATCH", body);
+          const response = await fetch(endpoint, {
             method: "PATCH",
             credentials: "same-origin",
-            headers: { "Content-Type": "application/json", "x-edutest-client": Capacitor.getPlatform() === "android" ? "android" : "web" },
-            body: JSON.stringify({
-              action: "answer",
-              questionId,
-              selectedOptionId: latestOptionId,
-            }),
+            headers: { "Content-Type": "application/json", ...headers },
+            body,
           });
           const result = await response.json();
           if (!response.ok || !result.success) {
@@ -318,11 +351,14 @@ export function StudentExamRoom({ examId }: StudentExamRoomProps) {
       }
 
       try {
-        const response = await fetch(`/api/student/exams/${encodeURIComponent(examId)}/attempt`, {
+        const endpoint = `/api/student/exams/${encodeURIComponent(examId)}/attempt`;
+        const body = JSON.stringify({ action: "submit" });
+        const headers = await getExamRequestHeaders(endpoint, "PATCH", body);
+        const response = await fetch(endpoint, {
           method: "PATCH",
           credentials: "same-origin",
-          headers: { "Content-Type": "application/json", "x-edutest-client": Capacitor.getPlatform() === "android" ? "android" : "web" },
-          body: JSON.stringify({ action: "submit" }),
+          headers: { "Content-Type": "application/json", ...headers },
+          body,
         });
         const result = await response.json();
         if (!response.ok || !result.success) {

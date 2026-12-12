@@ -6,12 +6,17 @@ def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+def playIntegrityCloudProjectNumber = project.findProperty('PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER') ?: System.getenv('PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER') ?: '0'
+if (!(playIntegrityCloudProjectNumber.toString() ==~ /\d+/)) {
+    throw new GradleException('PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER harus berupa angka.')
+}
 
 android {
     namespace = "id.edutest.student"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "id.edutest.student"
+        manifestPlaceholders = [playIntegrityCloudProjectNumber: playIntegrityCloudProjectNumber.toString()]
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
         versionName "1.0"
@@ -35,6 +40,7 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation 'com.google.android.play:integrity:1.6.0'
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

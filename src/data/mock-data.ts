@@ -165,18 +165,18 @@ export interface DemoAccountRecord {
 /**
 /**
  * Akun default fallback jika database belum aktif.
- * Nama: "pengawasUjian522" | Token: "111111"
+ * Nama: "Admin" | Kredensial demo: "111111"
  */
 export const DEMO_ACCOUNTS: DemoAccountRecord[] = [
   {
     user: {
       id: "demo-admin-1",
       email: "pengawasujian522@edutest.sch.id",
-      username: "pengawasUjian522",
-      fullName: "pengawasUjian522",
+      username: "administrator",
+      fullName: "Admin",
       role: "ADMIN",
       identifierLabel: "Jabatan",
-      identifierValue: "Pengawas Ujian & Admin CBT",
+      identifierValue: "Admin",
     },
     passwordHash:
       "$2b$10$SfEzh1SFpuOUdouE.yWDnuUduoeeRjMQlmMudfWWq8tG5p0yTMeEO",

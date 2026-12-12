@@ -1,9 +1,18 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { getCurrentSession } from "@/lib/auth/session";
 import { PASSING_SCORE } from "@/config/grading";
 import { isDatabaseConfigured, prisma } from "@/lib/prisma";
+import {
+  createExamProofToken,
+  EXAM_PROOF_COOKIE_NAME,
+  getRequestIntegrityHash,
+  isAndroidExamIntegrityRequired,
+  verifyExamProofToken,
+  verifyPlayIntegrityToken,
+} from "@/lib/exam-integrity";
 
 type RouteContext = {
   params: Promise<{ examId: string }>;
@@ -18,10 +27,6 @@ const answerSchema = z.object({
 const submitSchema = z.object({ action: z.literal("submit") });
 const heartbeatSchema = z.object({ action: z.literal("heartbeat") });
 
-function requiresAndroidExamApp() {
-  return process.env.EDUTEST_REQUIRE_ANDROID_EXAM_APP?.trim().toLowerCase() === "true";
-}
-
 function privateJson(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
@@ -35,8 +40,21 @@ function getDeadline(startedAt: Date, durationMinutes: number, examEndAt: Date) 
   );
 }
 
-async function finalizeAttempt(attemptId: string) {
-  const attempt = await prisma.examAttempt.findUnique({
+async function lockAttemptForUpdate(tx: Prisma.TransactionClient, attemptId: string) {
+  const rows = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+    SELECT "id", "status"
+    FROM "ExamAttempt"
+    WHERE "id" = ${attemptId}
+    FOR UPDATE
+  `;
+  return rows[0] ?? null;
+}
+
+async function finalizeAttemptInTransaction(
+  tx: Prisma.TransactionClient,
+  attemptId: string,
+) {
+  const attempt = await tx.examAttempt.findUnique({
     where: { id: attemptId },
     select: {
       id: true,
@@ -72,7 +90,7 @@ async function finalizeAttempt(attemptId: string) {
   const percentage = maxScore > 0 ? (totalScore / maxScore) * 100 : 0;
   const now = new Date();
 
-  await prisma.result.upsert({
+  await tx.result.upsert({
     where: { attemptId: attempt.id },
     create: {
       attemptId: attempt.id,
@@ -94,14 +112,22 @@ async function finalizeAttempt(attemptId: string) {
     },
   });
 
-  await prisma.examination.updateMany({
+  await tx.examination.updateMany({
     where: { id: attempt.examinationId },
     data: { resultsExportedAt: null },
   });
 
-  await prisma.examAttempt.updateMany({
+  await tx.examAttempt.updateMany({
     where: { id: attempt.id, status: "IN_PROGRESS" },
     data: { status: "GRADED", submittedAt: now, remainingSec: 0 },
+  });
+}
+
+async function finalizeAttempt(attemptId: string) {
+  await prisma.$transaction(async (tx) => {
+    const lockedAttempt = await lockAttemptForUpdate(tx, attemptId);
+    if (!lockedAttempt || lockedAttempt.status !== "IN_PROGRESS") return;
+    await finalizeAttemptInTransaction(tx, attemptId);
   });
 }
 
@@ -113,15 +139,33 @@ export async function POST(request: Request, context: RouteContext) {
   if (session.role !== "STUDENT") {
     return privateJson({ success: false, message: "Ruang ujian hanya untuk siswa." }, 403);
   }
-  if (requiresAndroidExamApp() && request.headers.get("x-edutest-client") !== "android") {
-    return privateJson({ success: false, code: "ANDROID_APP_REQUIRED", message: "Ujian hanya dapat dikerjakan melalui aplikasi EduTest Android." }, 403);
-  }
   if (!isDatabaseConfigured()) {
     return privateJson({ success: false, message: "Database Supabase belum dikonfigurasi." }, 503);
   }
 
   const { examId } = await context.params;
-    const nativeMultiWindow = request.headers.get("x-edutest-multi-window") === "true";
+  let needsExamProofCookie = false;
+  if (isAndroidExamIntegrityRequired()) {
+    const cookieStore = await cookies();
+    const existingProof = await verifyExamProofToken(
+      cookieStore.get(EXAM_PROOF_COOKIE_NAME)?.value,
+      session.id,
+      examId,
+    );
+    if (!existingProof) {
+      const integrityToken = request.headers.get("x-edutest-integrity-token") ?? "";
+      const requestHash = await getRequestIntegrityHash(request);
+      if (!await verifyPlayIntegrityToken(integrityToken, requestHash)) {
+        return privateJson({
+          success: false,
+          code: "ANDROID_APP_REQUIRED",
+          message: "Verifikasi aplikasi EduTest gagal. Gunakan APK resmi EduTest pada perangkat Android yang didukung.",
+        }, 403);
+      }
+      needsExamProofCookie = true;
+    }
+  }
+  const nativeMultiWindow = request.headers.get("x-edutest-multi-window") === "true";
 
   try {
     const [student, exam] = await Promise.all([
@@ -302,7 +346,7 @@ export async function POST(request: Request, context: RouteContext) {
 
     const finalDeadline = getDeadline(savedAttempt.startedAt, exam.durationMinutes, exam.endAt);
     const responseNow = new Date();
-    return privateJson({
+    const response = privateJson({
       success: true,
       exam: {
         id: exam.id,
@@ -334,6 +378,18 @@ export async function POST(request: Request, context: RouteContext) {
       },
       answers: savedAttempt.answers,
     });
+    if (needsExamProofCookie) {
+      const proofToken = await createExamProofToken(session.id, examId, finalDeadline);
+      const proofCookiePath = `/api/student/exams/${encodeURIComponent(examId)}/attempt`;
+      response.cookies.set(EXAM_PROOF_COOKIE_NAME, proofToken, {
+        httpOnly: true,
+        sameSite: "strict",
+        secure: new URL(request.url).protocol === "https:",
+        path: proofCookiePath,
+        maxAge: Math.max(1, Math.ceil((finalDeadline.getTime() - Date.now()) / 1000)),
+      });
+    }
+    return response;
   } catch (error) {
     console.error("[StudentExamAttemptPOST] Gagal membuka ruang ujian:", error);
     return privateJson({ success: false, message: "Ruang ujian belum dapat dibuka. Coba muat ulang." }, 500);
@@ -347,9 +403,6 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
   if (session.role !== "STUDENT") {
     return privateJson({ success: false, message: "Hanya siswa yang dapat mengirim jawaban." }, 403);
-  }
-  if (requiresAndroidExamApp() && request.headers.get("x-edutest-client") !== "android") {
-    return privateJson({ success: false, code: "ANDROID_APP_REQUIRED", message: "Ujian hanya dapat dikerjakan melalui aplikasi EduTest Android." }, 403);
   }
   if (!isDatabaseConfigured()) {
     return privateJson({ success: false, message: "Database Supabase belum dikonfigurasi." }, 503);
@@ -370,6 +423,21 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   const { examId } = await context.params;
+  if (isAndroidExamIntegrityRequired()) {
+    const cookieStore = await cookies();
+    const validProof = await verifyExamProofToken(
+      cookieStore.get(EXAM_PROOF_COOKIE_NAME)?.value,
+      session.id,
+      examId,
+    );
+    if (!validProof) {
+      return privateJson({
+        success: false,
+        code: "ANDROID_APP_REQUIRED",
+        message: "Buka ruang ujian dari APK resmi EduTest untuk memverifikasi aplikasi ini.",
+      }, 403);
+    }
+  }
 
   try {
     const student = await prisma.student.findUnique({
@@ -455,19 +523,52 @@ export async function PATCH(request: Request, context: RouteContext) {
       return privateJson({ success: false, message: "Pilihan jawaban tidak sesuai dengan soal." }, 400);
     }
 
-    await prisma.studentAnswer.upsert({
-      where: { attemptId_questionId: { attemptId: attempt.id, questionId: question.id } },
-      create: {
-        attemptId: attempt.id,
-        questionId: question.id,
-        selectedOptionId: option.id,
-      },
-      update: {
-        selectedOptionId: option.id,
-        isCorrect: null,
-        pointsEarned: null,
-      },
+    const saveOutcome = await prisma.$transaction(async (tx) => {
+      const lockedAttempt = await lockAttemptForUpdate(tx, attempt.id);
+      if (!lockedAttempt || lockedAttempt.status !== "IN_PROGRESS") return "submitted" as const;
+
+      const currentAttempt = await tx.examAttempt.findUnique({
+        where: { id: attempt.id },
+        select: {
+          status: true,
+          startedAt: true,
+          examination: { select: { durationMinutes: true, endAt: true } },
+        },
+      });
+      if (!currentAttempt || currentAttempt.status !== "IN_PROGRESS") return "submitted" as const;
+
+      const currentDeadline = getDeadline(
+        currentAttempt.startedAt,
+        currentAttempt.examination.durationMinutes,
+        currentAttempt.examination.endAt,
+      );
+      if (new Date() >= currentDeadline) {
+        await finalizeAttemptInTransaction(tx, attempt.id);
+        return "expired" as const;
+      }
+
+      await tx.studentAnswer.upsert({
+        where: { attemptId_questionId: { attemptId: attempt.id, questionId: question.id } },
+        create: {
+          attemptId: attempt.id,
+          questionId: question.id,
+          selectedOptionId: option.id,
+        },
+        update: {
+          selectedOptionId: option.id,
+          isCorrect: null,
+          pointsEarned: null,
+        },
+      });
+      return "saved" as const;
     });
+
+    if (saveOutcome === "expired") {
+      return privateJson({ success: false, submitted: true, message: "Waktu habis. Jawaban yang sudah tersimpan telah dikumpulkan." }, 409);
+    }
+    if (saveOutcome === "submitted") {
+      return privateJson({ success: false, message: "Jawaban ujian sudah dikumpulkan." }, 409);
+    }
 
     return privateJson({ success: true, saved: true });
   } catch (error) {

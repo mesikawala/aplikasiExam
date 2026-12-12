@@ -54,20 +54,25 @@ export async function getCurrentSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const session = await verifySessionToken(token);
-  if (!session || session.role !== "STUDENT") return session;
+  if (!session) return null;
 
-  // Check student status on each protected server request so a disabled account
-  // cannot keep using an already-issued JWT for the rest of its lifetime.
-  if (!isDatabaseConfigured()) return null;
+  // Recheck persisted account status on each protected server request. This
+  // invalidates already-issued JWTs after an admin disables an account.
+  if (!isDatabaseConfigured()) {
+    // Keep the local demo admin available when running without a configured DB.
+    return session.role !== "STUDENT" && process.env.NODE_ENV !== "production"
+      ? session
+      : null;
+  }
   try {
     const user = await prisma.user.findUnique({
       where: { id: session.id },
       select: { role: true, isActive: true },
     });
-    if (!user || user.role !== "STUDENT" || !user.isActive) return null;
+    if (!user || user.role !== session.role || !user.isActive) return null;
     return session;
   } catch (error) {
-    console.error("[Session] Gagal memverifikasi status akun siswa:", error);
+    console.error("[Session] Gagal memverifikasi status akun:", error);
     return null;
   }
 }

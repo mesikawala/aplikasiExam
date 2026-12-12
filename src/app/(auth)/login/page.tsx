@@ -1,12 +1,20 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/login-form";
 import { LoginIllustration } from "@/components/auth/login-illustration";
+import { BrandCredit } from "@/components/layout/brand-credit";
+import { ROLE_HOME_PATH } from "@/config/navigation";
+import { getCurrentSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "Masuk Portal",
 };
 
-export default function LoginPage() {
+async function LoginContent() {
+  const session = await getCurrentSession();
+  if (session) redirect(ROLE_HOME_PATH[session.role]);
+
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#123c63] px-4 py-8 sm:px-6">
       {/* Latar belakang geometris EduTest */}
@@ -23,7 +31,8 @@ export default function LoginPage() {
         className="pointer-events-none absolute left-1/4 top-12 h-24 w-24 rounded-full bg-[#1b558a]/60"
       />
 
-      <main className="relative z-10 flex w-full items-center justify-center">
+      <div className="relative z-10 flex w-full flex-col items-center gap-4">
+        <main className="flex w-full items-center justify-center">
         <div className="relative w-full max-w-[920px] overflow-hidden rounded-[28px] border border-[#245e92] bg-[#174a78] shadow-2xl">
           <div className="grid min-h-[540px] lg:grid-cols-12">
             <div className="relative flex flex-col items-center justify-center bg-white px-7 py-8 sm:px-9 lg:col-span-5 lg:pr-14">
@@ -56,7 +65,23 @@ export default function LoginPage() {
             </div>
           </div>
         </div>
-      </main>
+        </main>
+        <BrandCredit className="text-white/60" />
+      </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#123c63] text-sm text-white">
+          Memuat halaman login...
+        </div>
+      }
+    >
+      <LoginContent />
+    </Suspense>
   );
 }

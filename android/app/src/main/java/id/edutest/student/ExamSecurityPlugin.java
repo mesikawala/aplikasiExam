@@ -3,6 +3,9 @@ package id.edutest.student;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
 import android.util.Log;
 import android.webkit.CookieManager;
 import com.getcapacitor.JSObject;
@@ -10,6 +13,10 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.play.core.integrity.IntegrityManagerFactory;
+import com.google.android.play.core.integrity.StandardIntegrityManager;
+import com.google.android.play.core.integrity.StandardIntegrityManager.PrepareIntegrityTokenRequest;
+import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenProvider;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -23,6 +30,7 @@ public class ExamSecurityPlugin extends Plugin {
     private final Handler lifecycleHandler = new Handler(Looper.getMainLooper());
     private volatile boolean appPaused;
     private boolean reportStartedForPause;
+    private volatile StandardIntegrityTokenProvider integrityTokenProvider;
 
     private final Runnable delayedBackgroundReport = () -> {
         if (!appPaused || reportStartedForPause) return;
@@ -35,6 +43,75 @@ public class ExamSecurityPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("inMultiWindow", isInMultiWindowMode());
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void getIntegrityToken(PluginCall call) {
+        String requestHash = call.getString("requestHash", "");
+        if (requestHash.isEmpty() || requestHash.getBytes(StandardCharsets.UTF_8).length > 500) {
+            call.reject("Hash permintaan Play Integrity tidak valid.");
+            return;
+        }
+
+        final long cloudProjectNumber;
+        try {
+            ApplicationInfo applicationInfo = getContext().getPackageManager().getApplicationInfo(
+                getContext().getPackageName(), PackageManager.GET_META_DATA);
+            Bundle metadata = applicationInfo.metaData;
+            Object projectNumberValue = metadata == null ? null : metadata.get(
+                "id.edutest.student.PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER");
+            cloudProjectNumber = projectNumberValue instanceof Number
+                ? ((Number) projectNumberValue).longValue()
+                : projectNumberValue == null ? 0L : Long.parseLong(projectNumberValue.toString());
+        } catch (PackageManager.NameNotFoundException | NumberFormatException error) {
+            call.reject("Konfigurasi aplikasi Play Integrity tidak ditemukan.", error);
+            return;
+        }
+        if (cloudProjectNumber <= 0L) {
+            call.reject("Play Integrity belum dikonfigurasi untuk APK ini.");
+            return;
+        }
+
+        StandardIntegrityManager manager = IntegrityManagerFactory.createStandard(getContext());
+        StandardIntegrityTokenProvider provider = integrityTokenProvider;
+        if (provider != null) {
+            requestIntegrityToken(call, provider, requestHash);
+            return;
+        }
+
+        manager.prepareIntegrityToken(
+            PrepareIntegrityTokenRequest.builder()
+                .setCloudProjectNumber(cloudProjectNumber)
+                .build())
+            .addOnSuccessListener(preparedProvider -> {
+                integrityTokenProvider = preparedProvider;
+                requestIntegrityToken(call, preparedProvider, requestHash);
+            })
+            .addOnFailureListener(error -> {
+                Log.w(TAG, "Play Integrity provider could not be prepared.", error);
+                call.reject("Verifikasi Play Integrity gagal disiapkan. Periksa Google Play Services dan koneksi internet.");
+            });
+    }
+
+    private void requestIntegrityToken(
+        PluginCall call,
+        StandardIntegrityTokenProvider provider,
+        String requestHash
+    ) {
+        provider.request(
+            StandardIntegrityManager.StandardIntegrityTokenRequest.builder()
+                .setRequestHash(requestHash)
+                .build())
+            .addOnSuccessListener(response -> {
+                JSObject result = new JSObject();
+                result.put("token", response.token());
+                call.resolve(result);
+            })
+            .addOnFailureListener(error -> {
+                Log.w(TAG, "Play Integrity token request failed.", error);
+                integrityTokenProvider = null;
+                call.reject("Perangkat tidak dapat menyelesaikan verifikasi Play Integrity.");
+            });
     }
 
     public boolean isInMultiWindowMode() {

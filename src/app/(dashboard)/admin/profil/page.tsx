@@ -13,19 +13,15 @@ async function AdminProfileContent() {
 
   let profile: {
     fullName: string;
-    email: string;
     username: string;
     avatarUrl: string | null;
     position: string;
-    nip: string;
     phone: string;
   } = {
     fullName: session.fullName,
-    email: session.email,
     username: session.username,
     avatarUrl: null,
-    position: session.identifierValue || "Administrator",
-    nip: "",
+    position: session.identifierValue || "Admin",
     phone: "",
   };
 
@@ -35,24 +31,21 @@ async function AdminProfileContent() {
         where: { id: session.id, role: "ADMIN" },
         select: {
           fullName: true,
-          email: true,
           username: true,
           avatarUrl: true,
           updatedAt: true,
-          admin: { select: { position: true, nip: true, phone: true } },
+          admin: { select: { position: true, phone: true } },
         },
       });
 
       if (user) {
         profile = {
           fullName: user.fullName,
-          email: user.email,
           username: user.username,
           avatarUrl: user.avatarUrl
             ? `/api/profile/avatar?v=${user.updatedAt.getTime()}`
             : null,
-          position: user.admin?.position || "Administrator",
-          nip: user.admin?.nip || "",
+          position: user.admin?.position || "Admin",
           phone: user.admin?.phone || "",
         };
       }
@@ -93,9 +86,7 @@ async function AdminProfileContent() {
         <dl className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
           <ProfileField label="Nama lengkap" value={profile.fullName} />
           <ProfileField label="Jabatan" value={profile.position} />
-          <ProfileField label="Email akun" value={profile.email || "Belum diisi"} />
           <ProfileField label="Username" value={profile.username || "Belum diisi"} />
-          <ProfileField label="NIP" value={profile.nip || "Belum diisi"} />
           <ProfileField label="Nomor telepon" value={profile.phone || "Belum diisi"} />
         </dl>
       </section>

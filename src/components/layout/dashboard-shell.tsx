@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { X } from "lucide-react";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { BrandCredit } from "@/components/layout/brand-credit";
 import { StudentAntiViolationGuard } from "@/components/security/student-anti-violation-guard";
 import { StudentPresenceHeartbeat } from "@/components/security/student-presence-heartbeat";
 import { Topbar } from "@/components/layout/topbar";
@@ -84,6 +85,7 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
         <Topbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-6xl space-y-6">{children}</div>
+          <BrandCredit className="mx-auto mt-8 max-w-6xl pb-1" />
         </main>
       </div>
     </div>

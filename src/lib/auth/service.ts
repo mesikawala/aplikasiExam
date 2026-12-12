@@ -18,8 +18,7 @@ async function authenticateStudent(
     return { success: false, message: "Nama, NISN, atau token kelas tidak sesuai." };
   }
 
-  const isTestEnvironment = process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview";
-  const isTestToken = isTestEnvironment && classToken.trim() === "111111";
+  const isTestToken = isLocalTestClassTokenEnabled() && classToken.trim() === "111111";
   if (!isTestToken) {
     const tokenHash = student.class.examTokenHash;
     const expiresAt = student.class.examTokenExpiresAt;
@@ -45,6 +44,24 @@ async function authenticateStudent(
     classLabel: student.class.name,
   };
   return { success: true, message: "Login berhasil.", user: sessionUser, redirectTo: ROLE_HOME_PATH.STUDENT };
+}
+
+function isLocalTestClassTokenEnabled(): boolean {
+  if (
+    process.env.NODE_ENV !== "development" ||
+    process.env.VERCEL ||
+    process.env.VERCEL_ENV ||
+    process.env.ALLOW_TEST_CLASS_TOKEN !== "true"
+  ) {
+    return false;
+  }
+
+  try {
+    const databaseUrl = new URL(process.env.DATABASE_URL ?? "");
+    return ["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -152,31 +169,24 @@ export async function authenticateUser(
         }
       }
 
-      // Login umum tetap menyamarkan pilihan peran: server mencocokkan kredensial
-      // guru lebih dulu, lalu mencoba NISN siswa jika token guru tidak cocok.
+      // Login umum tetap menyamarkan pilihan peran: server mencocokkan guru,
+      // lalu siswa, kemudian Admin. Password Admin dimasukkan pada kolom NISN.
       if (accountType === "AUTO") {
-        return await authenticateStudent(exactStudentName, normalizedNisn, password);
+        const studentResult = await authenticateStudent(exactStudentName, normalizedNisn, password);
+        if (studentResult.success) return studentResult;
+
+        const adminUser = await findAdminByIdentifier(normalizedName);
+        if (adminUser && await verifyPassword(normalizedNisn, adminUser.passwordHash)) {
+          return createAdminAuthResult(adminUser);
+        }
+        return studentResult;
       }
 
       if (accountType !== "ADMIN") {
         return { success: false, message: "Nama atau token tidak sesuai." };
       }
 
-      // Jalur login Admin: Nama / Username / Email + Token akun.
-      const staffUser = await prisma.user.findFirst({
-        where: {
-          isActive: true,
-          role: "ADMIN",
-          OR: [
-            { fullName: { equals: normalizedName, mode: "insensitive" } },
-            { email: { equals: normalizedName, mode: "insensitive" } },
-            { username: { equals: normalizedName, mode: "insensitive" } },
-          ],
-        },
-        include: {
-          admin: true,
-        },
-      });
+      const staffUser = await findAdminByIdentifier(normalizedName);
 
       if (!staffUser) {
         return {
@@ -186,7 +196,7 @@ export async function authenticateUser(
         };
       }
 
-      const valid = await verifyPassword(password, staffUser.passwordHash);
+      const valid = await verifyPassword(normalizedNisn, staffUser.passwordHash);
       if (!valid) {
         return {
           success: false,
@@ -194,34 +204,7 @@ export async function authenticateUser(
         };
       }
 
-      const role = staffUser.role as UserRole;
-      let identifierLabel = "Akun";
-      let identifierValue = staffUser.username;
-
-      if (role === "ADMIN" && staffUser.admin) {
-        identifierLabel = "Jabatan";
-        identifierValue = staffUser.admin.position;
-      }
-
-      const sessionUser: SessionUser = {
-        id: staffUser.id,
-        email: staffUser.email,
-        username: staffUser.username,
-        fullName: staffUser.fullName,
-        avatarUrl: staffUser.avatarUrl
-          ? `/api/profile/avatar?v=${staffUser.updatedAt.getTime()}`
-          : null,
-        role,
-        identifierLabel,
-        identifierValue,
-      };
-
-      return {
-        success: true,
-        message: "Login berhasil.",
-        user: sessionUser,
-        redirectTo: ROLE_HOME_PATH[role],
-      };
+      return createAdminAuthResult(staffUser);
     } catch (error) {
       console.error("[AuthService] Gagal terhubung ke Supabase:", error);
       return {
@@ -234,6 +217,16 @@ export async function authenticateUser(
 
   // Mode Fallback Demo (hanya aktif saat DATABASE_URL belum dikonfigurasi)
   if (accountType === "AUTO") {
+    const demoAdmin = DEMO_ACCOUNTS.find(
+      (entry) => entry.user.role === "ADMIN" && (
+        entry.user.fullName.toLowerCase() === normalizedName ||
+        entry.user.email.toLowerCase() === normalizedName ||
+        entry.user.username.toLowerCase() === normalizedName
+      )
+    );
+    if (demoAdmin && await verifyPassword(normalizedNisn, demoAdmin.passwordHash)) {
+      return { success: true, message: "Login berhasil.", user: demoAdmin.user, redirectTo: ROLE_HOME_PATH.ADMIN };
+    }
     return { success: false, message: "Login siswa atau guru membutuhkan database sekolah yang aktif. Hubungi admin." };
   }
 
@@ -279,5 +272,42 @@ export async function authenticateUser(
     message: "Login berhasil.",
     user: demoMatch.user,
     redirectTo: ROLE_HOME_PATH[demoMatch.user.role],
+  };
+}
+
+async function findAdminByIdentifier(normalizedIdentifier: string) {
+  return prisma.user.findFirst({
+    where: {
+      isActive: true,
+      role: "ADMIN",
+      OR: [
+        { fullName: { equals: normalizedIdentifier, mode: "insensitive" } },
+        { email: { equals: normalizedIdentifier, mode: "insensitive" } },
+        { username: { equals: normalizedIdentifier, mode: "insensitive" } },
+      ],
+    },
+    include: { admin: true },
+  });
+}
+
+function createAdminAuthResult(staffUser: NonNullable<Awaited<ReturnType<typeof findAdminByIdentifier>>>): AuthResult {
+  const role = staffUser.role as UserRole;
+  const sessionUser: SessionUser = {
+    id: staffUser.id,
+    email: staffUser.email,
+    username: staffUser.username,
+    fullName: staffUser.fullName,
+    avatarUrl: staffUser.avatarUrl
+      ? `/api/profile/avatar?v=${staffUser.updatedAt.getTime()}`
+      : null,
+    role,
+    identifierLabel: "Jabatan",
+    identifierValue: staffUser.admin?.position || "Admin",
+  };
+  return {
+    success: true,
+    message: "Login berhasil.",
+    user: sessionUser,
+    redirectTo: ROLE_HOME_PATH[role],
   };
 }

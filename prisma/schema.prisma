@@ -72,6 +72,16 @@ model User {
   @@index([email])
 }
 
+model LoginRateLimit {
+  keyHash         String   @id
+  attempts        Int      @default(0)
+  windowStartedAt DateTime
+  expiresAt       DateTime
+  updatedAt       DateTime @updatedAt
+
+  @@index([expiresAt])
+}
+
 model Admin {
   id        String   @id @default(cuid())
   userId    String   @unique

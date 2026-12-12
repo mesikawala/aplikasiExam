@@ -8,6 +8,7 @@ export function LoginForm() {
   const [identifier, setIdentifier] = useState("");
   const [nisn, setNisn] = useState("");
   const [password, setPassword] = useState("");
+  const [showNisn, setShowNisn] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
     identifier?: string;
@@ -21,8 +22,7 @@ export function LoginForm() {
     e.preventDefault();
     setServerError(null);
 
-    const trimmedNisn = nisn.trim();
-    const accountType = trimmedNisn ? "AUTO" : "ADMIN";
+    const accountType = "AUTO";
     const parsed = loginSchema.safeParse({ accountType, identifier, nisn, password });
     if (!parsed.success) {
       const nextErrors: {
@@ -136,23 +136,33 @@ export function LoginForm() {
         >
           NISN
         </label>
-        <input
-          id="nisn"
-          name="nisn"
-          type="text"
-          inputMode="text"
-          autoComplete="off"
-          placeholder="Masukkan NISN"
-          value={nisn}
-          onChange={(e) => {
-            setNisn(e.target.value);
-            if (fieldErrors.nisn) {
-              setFieldErrors((prev) => ({ ...prev, nisn: undefined }));
-            }
-          }}
-          aria-invalid={Boolean(fieldErrors.nisn)}
-          className="h-11 w-full rounded-full border border-[#2c679c] bg-[#0f3456] px-4 text-sm text-white placeholder:text-[#7ca2c4] focus:border-[#6da8dc] focus:outline-none focus:ring-2 focus:ring-[#6da8dc]/40"
-        />
+        <div className="relative">
+          <input
+            id="nisn"
+            name="nisn"
+            type={showNisn ? "text" : "password"}
+            inputMode="text"
+            autoComplete="off"
+            placeholder="Masukkan NISN"
+            value={nisn}
+            onChange={(e) => {
+              setNisn(e.target.value);
+              if (fieldErrors.nisn) {
+                setFieldErrors((prev) => ({ ...prev, nisn: undefined }));
+              }
+            }}
+            aria-invalid={Boolean(fieldErrors.nisn)}
+            className="h-11 w-full rounded-full border border-[#2c679c] bg-[#0f3456] pl-4 pr-11 text-sm text-white placeholder:text-[#7ca2c4] focus:border-[#6da8dc] focus:outline-none focus:ring-2 focus:ring-[#6da8dc]/40"
+          />
+          <button
+            type="button"
+            onClick={() => setShowNisn((prev) => !prev)}
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#8eb1d1] hover:text-white cursor-pointer"
+            aria-label={showNisn ? "Sembunyikan NISN" : "Tampilkan NISN"}
+          >
+            {showNisn ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
         {fieldErrors.nisn && (
           <p className="pl-2 text-xs text-amber-200">{fieldErrors.nisn}</p>
         )}

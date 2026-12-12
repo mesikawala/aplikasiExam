@@ -27,14 +27,16 @@ export const loginSchema = z.object({
   if (value.accountType === "TEACHER" && value.password && value.password.length < 6) {
     context.addIssue({ code: "custom", path: ["password"], message: "Token kelas minimal 6 karakter." });
   }
-  if (value.accountType === "AUTO" && !/^\d{4,20}$/.test(value.nisn) && !/^[a-zA-Z0-9]{6,32}$/.test(value.nisn)) {
-    context.addIssue({ code: "custom", path: ["nisn"], message: "Isi NISN atau token guru yang valid." });
+  // Login umum juga menerima password Admin pada kolom NISN. Nilai password
+  // tidak harus numerik atau alfanumerik karena dapat berisi simbol.
+  if (value.accountType === "AUTO" && value.nisn.length < 1) {
+    context.addIssue({ code: "custom", path: ["nisn"], message: "Kolom NISN wajib diisi." });
   }
   if (value.accountType === "AUTO" && value.password && value.password.length < 6) {
     context.addIssue({ code: "custom", path: ["password"], message: "Token kelas minimal 6 karakter." });
   }
-  if (value.accountType === "ADMIN" && value.password.length < 6) {
-    context.addIssue({ code: "custom", path: ["password"], message: "Token login minimal 6 karakter." });
+  if (value.accountType === "ADMIN" && value.nisn.length < 6) {
+    context.addIssue({ code: "custom", path: ["nisn"], message: "Kredensial login minimal 6 karakter." });
   }
 });
 

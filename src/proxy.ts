@@ -27,11 +27,8 @@ export async function proxy(request: NextRequest) {
   }
 
   if (pathname === "/login") {
-    if (sessionUser) {
-      return NextResponse.redirect(
-        new URL(ROLE_HOME_PATH[sessionUser.role], request.url)
-      );
-    }
+    // The page checks the account's current database status before redirecting.
+    // A valid but disabled JWT must be allowed to reach the login form.
     return NextResponse.next();
   }
 
