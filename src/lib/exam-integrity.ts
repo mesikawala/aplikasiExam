@@ -15,7 +15,7 @@ type PlayIntegrityPayload = {
     requestHash?: string;
     timestampMillis?: string;
   };
-  appIntegrity?: { appRecognitionVerdict?: string };
+  appIntegrity?: { packageName?: string };
   deviceIntegrity?: { deviceRecognitionVerdict?: string[] };
 };
 
@@ -121,7 +121,9 @@ export async function verifyPlayIntegrityToken(
       Number.isFinite(timestamp) &&
       age >= -30_000 &&
       age <= MAX_TOKEN_AGE_MS &&
-      payload?.appIntegrity?.appRecognitionVerdict === "PLAY_RECOGNIZED" &&
+      // APK sekolah dipasang langsung, jadi Google Play tidak harus mengenali
+      // versi distribusinya. Tetap ikat token ke nama paket aplikasi EduTest.
+      payload?.appIntegrity?.packageName === EXPECTED_PACKAGE_NAME &&
       payload?.deviceIntegrity?.deviceRecognitionVerdict?.includes("MEETS_DEVICE_INTEGRITY"),
     );
   } catch (error) {
